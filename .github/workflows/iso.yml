@@ -1,0 +1,21 @@
+name: Gerar ISO
+
+on:
+  workflow_dispatch:
+
+jobs:
+  iso:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Extrair e compilar
+        run: |
+          unzip -o meu-os.zip
+          sudo bash meu-os/build.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: meu-os-iso
+          path: meu-os/meu-os.iso
+          if-no-files-found: error
