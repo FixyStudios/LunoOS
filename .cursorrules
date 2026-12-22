@@ -1,0 +1,29 @@
+# Regras Permanentes do LunoOS (ver .kilocode/rules/lunoos.md)
+
+## 1. Versionamento semântico obrigatório
+- A cada nova etapa/feature/correção: incrementar a versão semântica (vMAJOR.MINOR.PATCH).
+- Atualizar a badge de versão e a seção "Histórico de Versões / Changelog" no README.md.
+- Só então `git add .` + `git commit` + `git push origin main`.
+- Correção de bug -> PATCH; nova feature/aba/tela -> MINOR; breaking change na interface -> MAJOR.
+
+## 2. Stack obrigatória (leve, sem Electron)
+- Somente Python 3 + GTK 3 + Openbox + Xorg. NÃO usar Electron, Node.js ou webviews.
+- Identidade visual: #1b1730 / #2a2447 / #f2b134 (ver luno_comum.py).
+- Validar toda alteração Python com `python3 -m py_compile` antes do git push.
+- Adicionar pacotes Debian correspondentes em meu-os/config/packages.list (nomes Debian, não Arch).
+
+## 3. Estrutura do meu-os/
+- build.sh gera lunoos.iso (squashfs zstd alta taxa).
+- rootfs/usr/local/bin/: apps nativos, executáveis (100755).
+- rootfs/usr/local/lib/lunoos/luno_comum.py: CSS GTK 3 + helpers.
+- rootfs/etc/skel/.config/openbox/rc.xml: atalhos (Super+Enter, Super+E, Ctrl+Shift+Esc).
+- config/packages.list: dependências Debian.
+- Apps precisam de .desktop em rootfs/usr/share/applications/ para aparecer no Menu/Dock.
+
+## 4. Qualidade antes do push
+- py_compile em todo script Python modificado.
+- Validar YAML do workflow sem indentação quebrada.
+- Sem imports faltando, scripts inexecutáveis ou nomes de Arch em packages.list.
+
+## 5. Distribuição
+- ISO publicada direto na Releases (tag latest) via softprops/action-gh-release@v2, sem zip.

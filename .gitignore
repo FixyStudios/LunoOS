@@ -1,0 +1,6 @@
+# Build artifacts / caches
+__pycache__/
+*.pyc
+*.pyo
+meu-os/lunoos.iso
+*.iso

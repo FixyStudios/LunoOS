@@ -132,7 +132,7 @@ KERNEL="$(ls "$ROOT"/boot/vmlinuz-* | sort -V | tail -n1)"
 INITRD="$(ls "$ROOT"/boot/initrd.img-* | sort -V | tail -n1)"
 cp "$KERNEL" "$ISO/live/vmlinuz"
 cp "$INITRD" "$ISO/live/initrd.img"
-mksquashfs "$ROOT" "$ISO/live/filesystem.squashfs" -comp zstd -noappend -wildcards -e 'boot/*'
+mksquashfs "$ROOT" "$ISO/live/filesystem.squashfs" -comp zstd -Xcompression-level 19 -noappend -wildcards -e 'boot/*'
 
 msg "6/6 Gerando a ISO"
 sed 's/\r//' "$DIR/config/grub.cfg" > "$ISO/boot/grub/grub.cfg"

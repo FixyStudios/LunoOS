@@ -1,0 +1,63 @@
+# 🧑‍🚀 Guia do Usuário (iniciante)
+
+Este guia mostra o básico do **LunoOS** para quem nunca usou um sistema Linux: nada exige
+usar o terminal.
+
+## 🖱️ A Dock (barra inferior)
+
+A dock flutuante aparece na parte inferior da tela com os atalhos dos apps:
+
+- **Arquivos**, **Terminal**, **Ajustes**, **Tarefas** — abrem o app correspondente.
+- **Wi-Fi**, **Volume −/+**, **Mudo** — controles rápidos de rede e som.
+- **Reiniciar / Desligar** — o primeiro clique pede confirmação; o segundo executa.
+
+> Ícone de aplicativo **ativo** (borda amarela) indica que o app está aberto.
+
+## 🧭 O Ponteiro e os Cantos Ativos
+
+- **Localizar o ponteiro:** toque em `Ctrl` sozinho (e solte rápido) **ou** agite o mouse
+  para 3 voltas — surge um anel amarelo mostrando onde está o cursor.
+- **Hot Corners:** mova o mouse para o canto superior esquerdo → **Menu Iniciar**;
+  canto superior direito → **Controles Rápidos**.
+- Você pode ativar/desativar esses comportamentos em **Ajustes → Aparência & Ponteiro**.
+
+## 🎨 Papel de parede e aparência
+
+Em **Ajustes → Aparência & Ponteiro**:
+
+- Escolha um **degradê** (Noite, Aurora, Oceano, Brasa, Nevoa) ou uma **imagem**.
+- Ajuste o **tamanho do cursor** (24/32/48) e a **cor do anel** de localização.
+- Ative/desative os **cantos ativos**.
+
+## 🔊 Som
+
+Em **Ajustes → Som** (ou no botão da dock):
+
+- Volume mestre (deslizante), **mudo** e escolha de **saída/entrada** (`pactl`).
+- A dock tem botões rápidos de volume e mudo.
+
+## 📶 Wi-Fi e Bluetooth
+
+Em **Ajustes → Rede & Bluetooth**:
+
+- **Wi-Fi:** clique em **Procurar redes** e selecione a rede; informe a senha se necessário (`nmcli`).
+- **Bluetooth:** **Alternar Bluetooth** e use **Emparelhar** nos dispositivos (`bluetoothctl`).
+
+## 🖥️ Tela e energia
+
+Em **Ajustes → Tela & Energia**:
+
+- Escolha a **resolução** da tela (`xrandr`).
+- Defina o tempo de **economia/energia** (desligar tela em segundos) via `xset`.
+
+## 📂 Apps diários
+
+- **Luno Files** (`Super+E`): gerenciar arquivos, lixeira e restaurar.
+- **Luno Terminal** (`Super+Enter`): terminal com abas (para quando quiser o terminal).
+- **Luno Settings** (`Ajustes`): painel completo de configuração.
+- **Luno Tasks** (`Ctrl+Shift+Esc`): desempenho e processos em tempo real.
+
+## ❓ Precisa de ajuda?
+
+Consulte o [README](../README.md) ou a [Home](./Home.md). Para problemas, abra uma issue
+no repositório.

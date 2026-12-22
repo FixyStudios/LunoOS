@@ -1,1 +1,170 @@
-# LunoOS
+<div align="center">
+
+# 🐧 LunoOS
+
+**Distribuição Linux customizada, leve e moderna — feita para leigos e para desenvolvedores.**
+
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.8.0--alpha-orange)
+![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
+![Arquitetura](https://img.shields.io/badge/arquitetura-x86__64-lightgrey)
+![Stack](https://img.shields.io/badge/stack-Python%203%20%2B%20GTK%203%20%2B%20Openbox-5a4a7f)
+![Build ISO](https://img.shields.io/badge/build-GitHub%20Actions-2088ff)
+![RAM](https://img.shields.io/badge/consumo-%3C1%25%20de%204%20GB-brightgreen)
+
+</div>
+
+---
+
+## 🚀 Proposta de Valor
+
+O **LunoOS** nasce para unir duas realidades numa só experiência:
+
+- **Para usuários leigos:** interface limpa, intuitiva e bonita, com dock flutuante,
+  menu iniciar, controles rápidos e recursos desktop — **sem depender do terminal**.
+  Papel de parede, som, Wi-Fi e energia ficam a um clique.
+- **Para desenvolvedores profissionais:** consumo de memória baixíssimo (abaixo de 1%
+  de um sistema de 4 GB), *window tiling*, terminal nativo e ferramentas de desenvolvimento
+  feitas sob medida (`Luno Terminal`, `Luno Tasks`, `Luno Code`), tudo com a mesma
+  identidade visual e leveza do sistema.
+
+Nada de Electron, nada de Node.js. **Python 3 + GTK 3 + Openbox**, enxuto e previsível.
+
+---
+
+## 📋 Aplicativos Nativos
+
+| Aplicativo | Descrição | Status |
+|-----------|-----------|--------|
+| **Luno Files** | Gerenciador de arquivos com lixeira, renomear, mover e restaurar. | ✅ Pronto |
+| **Luno Terminal** | Terminal embutido (VTE) com abas, copiar/colar e atalhos. | ✅ Pronto |
+| **Luno Settings** | Painel de configurações: aparência/ponteiro, tela & energia, rede & Bluetooth, som e sobre. | ✅ Pronto |
+| **Luno Tasks** | Gerenciador de tarefas: desempenho em tempo real (CPU/RAM/Disco) e lista de processos com finalização. | ✅ Pronto |
+| **Luno Spotlight** | Busca global de aplicativos e ações (barra de busca com foco automático no Menu Iniciar). | ✅ Pronto (via Menu) |
+| **Luno Edit** | Editor de texto leve para arquivos rápidos. | 🚧 Em desenvolvimento |
+| **Luno Media** | Player de mídia (áudio/vídeo) integrado ao som do sistema. | 🚧 Em desenvolvimento |
+| **Luno Code** | Editor de código / IDE leve para desenvolvimento. | 🚧 Em desenvolvimento |
+| **Luno Browser** | Navegador web leve. | 🔜 Previsto (etapa futura) |
+| **Luno Store** | Loja de aplicativos e pacotes do LunoOS. | 🔜 Previsto (etapa futura) |
+
+> Todos os apps nativos usam **Python 3 + GTK 3** e são descobertos automaticamente pelo
+> Menu Iniciar e pelos Controles Rápidos via `.desktop`.
+
+---
+
+## ⌨️ Atalhos de Teclado
+
+### Sistema
+
+| Atalho | Ação |
+|--------|------|
+| `Super + Space` | Alternar / abrir o Menu Iniciar |
+| `Super + Enter` | Abrir o **Luno Terminal** |
+| `Super + E` | Abrir o **Luno Files** |
+| `Ctrl + Shift + Esc` | Abrir o **Luno Tasks** (Gerenciador de Tarefas) |
+| `Print` | Capturar tela |
+| `Super + Canto Esquerdo` | Abrir o **Menu Iniciar** (Hot Corner) |
+| `Super + Canto Direito` | Abrir os **Controles Rápidos** (Hot Corner) |
+| `Ctrl` (toque curto) | Localizar o ponteiro na tela (anel) |
+| *Agitar o mouse* | Localizar o ponteiro na tela (anel) |
+| `Alt + F4` | Fechar a janela ativa |
+| `Alt + Tab` | Alternar entre janelas |
+
+### Janelas
+
+| Atalho | Ação |
+|--------|------|
+| `Super + ← / →` | Fixar janela à esquerda / direita (tiling) |
+| `Super + ↑ / ↓` | Maximizar / restaurar janela |
+| `Ctrl + Alt + ← / →` | Navegar entre monitor/espaços |
+| `Super + Tab` | Alternar janelas (alternativa) |
+
+> Os atalhos `Super+Enter`, `Super+E` e `Ctrl+Shift+Esc` estão registrados no Openbox
+> (`rc.xml`). Os de tiling podem ser adicionados conforme a etapa avança.
+
+---
+
+## ⬇️ Como Baixar e Testar
+
+### Baixar a ISO
+
+1. Abra a aba **Releases** do repositório: `https://github.com/FixyStudios/LunoOS/releases`
+2. Baixe `lunoos.iso` (anexo direto, **sem zip**).
+3. A cada build, a Release `latest` é atualizada automaticamente pelo GitHub Actions.
+
+### Download acelerado (aria2c)
+
+```bash
+aria2c -x 16 -s 16 -k 1M "https://github.com/FixyStudios/LunoOS/releases/download/latest/lunoos.iso"
+```
+
+### Testar no QEMU
+
+```bash
+qemu-system-x86_64 -m 2048 -cdrom lunoos.iso \
+  -device usb-tablet -device intel-hda -device hda-duplex
+```
+
+### Gravar em pendrive
+
+```bash
+# Linux
+sudo dd if=lunoos.iso of=/dev/sdX bs=4M status=progress oflag=sync
+
+# Windows (ferramenta recomendada: Rufus ou balenaEtcher)
+```
+
+> Substitua `/dev/sdX` pelo dispositivo correto (cuidado: apaga o pendrive).
+
+---
+
+## 🗺️ Histórico de Versões / Changelog
+
+> Versão atual: **v0.8.0-alpha**
+
+| Versão | Data | O que entrou |
+|--------|------|-------------|
+| **v0.8.0-alpha** | 2026-12-22 | Docs & CI: README completo, regras permanentes (`.cursorrules`, `.kilocode/rules/lunoos.md`), wiki em `docs/`, Release `latest` direta no workflow, squashfs zstd alta taxa. |
+| **v0.7.0-alpha** | 2026-12-22 | Luno Tasks (desempenho + processos), Settings com 5 abas (Tela/Energia, Rede/Bluetooth), atalho `Ctrl+Shift+Esc`, dock com indicadores. |
+| **v0.6.0-alpha** | 2026-12-22 | Polish visual: dock flutuante, busca no Menu, controles rápidos com sliders, CSS GTK global (`luno_comum.py`). |
+| **v0.5.0-alpha** | 2026-12-22 | Shell, ponteiro (anel, hot corners, cantos), Files e Terminal. |
+| **v0.1.0-alpha** | 2026-12-22 | Build inicial: base Debian, Openbox, shell e ponteiro. |
+
+---
+
+## 🛠️ Desenvolvimento
+
+- **Build da ISO:** `sudo bash meu-os/build.sh` (gera `meu-os/lunoos.iso`).
+- **Empacotamento:** squashfs com `zstd` de alta taxa.
+- **Dependências:** `meu-os/config/packages.list` (só pacotes Debian).
+- **Validação:** `python3 -m py_compile` em todo script Python antes de enviar.
+
+---
+
+## 📁 Estrutura
+
+```
+meu-os/
+├── build.sh                     # gera lunoos.iso
+├── config/
+│   ├── packages.list            # dependências Debian
+│   └── grub.cfg
+├── rootfs/
+│   ├── etc/skel/.config/...     # openbox, luno, gtk
+│   └── usr/local/bin/           # apps nativos (meu-shell, luno-*)
+│   └── usr/local/lib/lunoos/    # luno_comum.py (CSS/helpers)
+└── tools/gerar_cursores.py
+docs/                            # wiki (Home, Guia, Dev, Roadmap)
+.github/workflows/iso.yml        # build + Release latest
+```
+
+---
+
+## 📄 Licença
+
+MIT — veja `LICENSE` (se não existir, contato o mantenedor).
+
+<div align="center">
+
+**Feito com 💙 para a comunidade LunoOS.**
+
+</div>

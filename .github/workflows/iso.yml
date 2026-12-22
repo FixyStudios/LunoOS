@@ -30,6 +30,7 @@ jobs:
 
             Arquivo: `lunoos.iso` (imagem própria, sem zip).
           files: meu-os/lunoos.iso
+          overwrite_files: true
           make_latest: true
           draft: false
           prerelease: false
