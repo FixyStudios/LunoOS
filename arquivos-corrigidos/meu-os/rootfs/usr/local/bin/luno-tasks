@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Luno Tasks - Gerenciador de tarefas e monitor de desempenho (Python 3 + GTK 3 + psutil)."""
+import os, signal, sys
+sys.path.insert(0, "/usr/local/lib/lunoos")
+from luno_comum import *
+import psutil
+
+CRITICOS = {"systemd", "init", "kthreadd", "kworker", "rcu_sched", "rcu_bh",
+            "migration", "watchdog", "psutil", "luno-tasks"}
+
+def tamanho_bytes(n):
+    for unidade in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024:
+            return f"{n:.1f} {unidade}"
+        n /= 1024
+    return f"{n:.1f} PB"
+
+def pagina():
+    return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20)
+
+class Tarefas(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Luno Tasks", default_width=900, default_height=560)
+        self.set_border_width(0)
+        self.coluna_ordenar = None
+        self.ordem_reversa = False
+
+        abas = Gtk.Notebook()
+        self.add(abas)
+
+        abas.append_page(self.pagina_desempenho(), Gtk.Label(label="Desempenho"))
+        abas.append_page(self.pagina_processos(), Gtk.Label(label="Processos"))
+
+        self.connect("destroy", Gtk.main_quit)
+        self.show_all()
+        self.atualizar_desempenho()
+        self.atualizar_processos()
+        GLib.timeout_add_seconds(2, self.atualizar_desempenho)
+        GLib.timeout_add_seconds(3, self.atualizar_periodico)
+
+    # ------------------------------------------------- desempenho
+    def pagina_desempenho(self):
+        caixa = pagina()
+        secao(caixa, "Recursos do sistema")
+
+        def bloco(titulo, chave):
+            bl = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8)
+            bl.pack_start(Gtk.Label(label=titulo, xalign=0, width_chars=22),
+                          False, False, 0)
+            bar = Gtk.ProgressBar()
+            bar.set_show_text(True)
+            bl.pack_start(bar, True, True, 0)
+            texto = Gtk.Label(label="--", xalign=1)
+            texto.set_width_chars(22)
+            bl.pack_start(texto, False, False, 0)
+            caixa.pack_start(bl, False, False, 0)
+            return chave, bar, texto
+
+        _, self.cpu_bar, self.cpu_txt = bloco("CPU", "cpu")
+        _, self.ram_bar, self.ram_txt = bloco("Memória RAM", "ram")
+        _, self.disco_bar, self.disco_txt = bloco("Disco (/)", "disco")
+        return caixa
+
+    def atualizar_desempenho(self):
+        cpu = psutil.cpu_percent(interval=None)
+        self.cpu_bar.set_fraction(cpu / 100.0)
+        self.cpu_bar.set_text(f"CPU: {cpu:.0f}%")
+        self.cpu_txt.set_text(f"CPU: {cpu:.0f}%")
+
+        m = psutil.virtual_memory()
+        self.ram_bar.set_fraction(m.percent / 100.0)
+        self.ram_bar.set_text(f"RAM: {m.percent:.0f}%")
+        self.ram_txt.set_text(f"RAM: {tamanho_bytes(m.total - m.available)} / {tamanho_bytes(m.total)} ({m.percent:.0f}%)")
+
+        d = psutil.disk_usage("/")
+        pct = d.percent
+        self.disco_bar.set_fraction(pct / 100.0)
+        self.disco_bar.set_text(f"Disco: {pct:.0f}%")
+        self.disco_txt.set_text(f"Disco: {tamanho_bytes(d.free)} livres / {tamanho_bytes(d.total)} ({pct:.0f}%)")
+        return True
+
+    # ------------------------------------------------- processos
+    def pagina_processos(self):
+        caixa = pagina()
+        secao(caixa, "Processos em execução")
+
+        busca = Gtk.Entry(placeholder_text="Pesquisar por nome ou PID…", hexpand=True)
+        busca.connect("changed", lambda _: self.atualizar_processos())
+        caixa.pack_start(busca, False, False, 0)
+        self.busca = busca
+
+        self.store = Gtk.ListStore(str, str, str, str, str, int, float, float)
+        colunas = [("PID", 0), ("Nome", 1), ("Usuário", 2), ("CPU %", 3), ("RAM", 4)]
+        self.tree = Gtk.TreeView(model=self.store)
+        for titulo, idx in colunas:
+            render = Gtk.CellRendererText()
+            col = Gtk.TreeViewColumn(titulo, render, text=idx)
+            col.set_clickable(True)
+            col.connect("clicked", self.ordenar, idx)
+            self.tree.append_column(col)
+        rol = Gtk.ScrolledWindow()
+        rol.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        rol.add(self.tree)
+        caixa.pack_start(rol, True, True, 0)
+
+        botoes = Gtk.Box(spacing=8, margin_top=8)
+        bfinal = Gtk.Button(label="Finalizar Tarefa")
+        bfinal.connect("clicked", self.finalizar)
+        botoes.pack_start(bfinal, False, False, 0)
+        batualizar = Gtk.Button(label="Atualizar")
+        batualizar.connect("clicked", lambda _: self.atualizar_processos())
+        botoes.pack_start(batualizar, False, False, 0)
+        caixa.pack_start(botoes, False, False, 0)
+        return caixa
+
+    def processos(self):
+        lista = []
+        for p in psutil.process_iter(["pid", "name", "username", "cpu_percent", "memory_info"]):
+            try:
+                info = p.info
+                ram = info["memory_info"].rss if info["memory_info"] else 0
+                lista.append((str(info["pid"]), info["name"] or "",
+                              info["username"] or "-", f"{info['cpu_percent'] or 0:.1f}",
+                              tamanho_bytes(ram), info["pid"],
+                              info["cpu_percent"] or 0.0, float(ram)))
+            except (psutil.NoSuchProcess, psutil.AccessDenied, KeyError):
+                continue
+        return lista
+
+    def atualizar_periodico(self):
+        self.atualizar_processos()
+        return True
+
+    def atualizar_processos(self):
+        item = self.selecionado()
+        termo = self.busca.get_text().strip().lower()
+        self.store.clear()
+        for pid, nome, user, cpu, ram, pid_i, cpu_f, ram_f in self.processos():
+            if termo and termo not in pid.lower() and termo not in nome.lower():
+                continue
+            self.store.append([pid, nome, user, cpu, ram, pid_i, cpu_f, ram_f])
+        if self.coluna_ordenar is not None:
+            self.store.set_sort_column_id(self.coluna_ordenar,
+                                          Gtk.SortType.DESCENDING if self.ordem_reversa
+                                          else Gtk.SortType.ASCENDING)
+        if item:
+            for linha in self.store:
+                if linha[0] == item["pid"]:
+                    self.tree.get_selection().select_iter(linha.iter)
+                    break
+        return False
+
+    def ordenar(self, _, col, idx):
+        if self.coluna_ordenar == idx:
+            self.ordem_reversa = not self.ordem_reversa
+        else:
+            self.coluna_ordenar = idx
+            self.ordem_reversa = False
+        self.store.set_sort_column_id(idx,
+                                      Gtk.SortType.DESCENDING if self.ordem_reversa
+                                      else Gtk.SortType.ASCENDING)
+
+    def selecionado(self):
+        modelo, it = self.tree.get_selection().get_selected()
+        if not it:
+            return None
+        return dict(zip(("pid", "nome", "usuario", "cpu", "ram", "_pid_i", "_cpu", "_ram"),
+                        modelo[it]))
+
+    def finalizar(self, _):
+        item = self.selecionado()
+        if not item:
+            aviso(self, "Selecione um processo na lista.")
+            return
+        critico = item["nome"].lower() in CRITICOS or int(item["_pid_i"]) <= 1
+        if critico and not aviso(self,
+                                 f"'{item['nome']}' (PID {item['pid']}) é um processo crítico do sistema.\n"
+                                 "Tem certeza que deseja finalizá-lo?", True):
+            return
+        if not aviso(self, f"Finalizar '{item['nome']}' (PID {item['pid']})?", True):
+            return
+        try:
+            os.kill(int(item["_pid_i"]), signal.SIGTERM)
+        except OSError as erro:
+            aviso(self, f"Falha ao finalizar: {erro}")
+        self.atualizar_processos()
+
+
+estilo("luno-tasks")
+Tarefas()
+Gtk.main()
