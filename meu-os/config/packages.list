@@ -24,7 +24,6 @@ wireless-regdb
 rfkill
 iproute2
 bluez
-bluez-utils
 ca-certificates
 
 # Firmware e microcódigo
