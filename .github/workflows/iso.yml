@@ -6,6 +6,8 @@ on:
 jobs:
   iso:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -17,3 +19,17 @@ jobs:
           name: lunoos-iso
           path: meu-os/lunoos.iso
           if-no-files-found: error
+
+      - name: Publicar/atualizar Release latest
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: LunoOS latest
+          body: |
+            ISO gerada automaticamente pelo GitHub Actions.
+
+            Arquivo: `lunoos.iso` (imagem própria, sem zip).
+          files: meu-os/lunoos.iso
+          make_latest: true
+          draft: false
+          prerelease: false
