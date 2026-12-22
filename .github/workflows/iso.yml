@@ -9,13 +9,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Extrair e compilar
-        run: |
-          unzip -o meu-os.zip
-          sudo bash meu-os/build.sh
+      - name: Compilar a ISO a partir de meu-os/
+        run: sudo bash meu-os/build.sh
 
       - uses: actions/upload-artifact@v7
         with:
-          name: meu-os-iso
+          name: lunoos-iso
           path: meu-os/lunoos.iso
           if-no-files-found: error

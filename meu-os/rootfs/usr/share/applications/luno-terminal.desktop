@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Luno Terminal
+Comment=Emulador de terminal
+Exec=luno-terminal
+Icon=utilities-terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupNotify=false

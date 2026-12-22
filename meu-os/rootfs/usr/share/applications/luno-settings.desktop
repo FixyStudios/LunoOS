@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Luno Settings
+Comment=Configurações do LunoOS
+Exec=luno-settings
+Icon=preferences-system
+Terminal=false
+Categories=Settings;DesktopSettings;
+StartupNotify=false

@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+import json, math, os, re, sys
+sys.path.insert(0, "/usr/local/lib/lunoos")
+from luno_comum import *
+import psutil
+
+FUNDOS = {"Noite": ["#1b1730", "#1b1730"], "Aurora": ["#1b1730", "#46306e"],
+          "Oceano": ["#0d1b2a", "#1b5066"], "Brasa": ["#1b1730", "#6b2f3a"]}
+
+def pagina():
+    return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20)
+
+def campo(p, texto, widget):
+    h = Gtk.Box(spacing=12)
+    h.pack_start(Gtk.Label(label=texto, xalign=0, width_chars=18), False, False, 0)
+    h.pack_start(widget, True, True, 0)
+    p.pack_start(h, False, False, 0)
+    return widget
+
+def combo(itens, ativo=None):
+    c = Gtk.ComboBoxText()
+    for i, t in itens:
+        c.append(str(i), t)
+    if ativo is not None:
+        c.set_active_id(str(ativo))
+    return c
+
+def aparencia():
+    p, cfg = pagina(), ler("ponteiro.json")
+    tam = campo(p, "Tamanho do ponteiro", combo(
+        ((24, "Normal (24)"), (32, "Grande (32)"), (48, "Enorme (48)")), cfg.get("tamanho", 24)))
+    tam.connect("changed", lambda c: gravar("ponteiro.json", tamanho=int(c.get_active_id())))
+    rgba = Gdk.RGBA()
+    rgba.parse(cfg.get("cor", "#f2b134"))
+    anel = campo(p, "Cor do anel", Gtk.ColorButton(rgba=rgba))
+    def mudar_cor(b):
+        c = b.get_rgba()
+        gravar("ponteiro.json", cor="#%02x%02x%02x" % tuple(round(v * 255) for v in (c.red, c.green, c.blue)))
+    anel.connect("color-set", mudar_cor)
+    apar = ler("aparencia.json")
+    ativo = next((n for n, cores in FUNDOS.items()
+                  if cores == apar.get("cores") and not apar.get("imagem")), None)
+    fundo = campo(p, "Fundo em degradê", combo(((n, n) for n in FUNDOS), ativo))
+    fundo.connect("changed", lambda c: c.get_active_id() and gravar(
+        "aparencia.json", cores=FUNDOS[c.get_active_id()], imagem=None))
+    img = campo(p, "Imagem de fundo", Gtk.FileChooserButton(title="Escolher imagem"))
+    filtro = Gtk.FileFilter()
+    filtro.set_name("Imagens")
+    filtro.add_pixbuf_formats()
+    img.add_filter(filtro)
+    img.set_current_folder(os.path.expanduser("~/Imagens"))
+    img.connect("file-set", lambda b: gravar("aparencia.json", imagem=b.get_filename()))
+    return p
+
+def rede(janela):
+    p = pagina()
+    estado = Gtk.Label(xalign=0, wrap=True)
+    lista = Gtk.ListBox()
+    rol = Gtk.ScrolledWindow()
+    rol.add(lista)
+    def mostrar(res):
+        ok, texto = res
+        for f in lista.get_children():
+            f.destroy()
+        vistos = set()
+        for linha in texto.splitlines() if ok else []:
+            partes = linha.split(":", 3)
+            if len(partes) < 4:
+                continue
+            uso, sinal, seg, nome = partes
+            nome = re.sub(r"\\(.)", r"\1", nome)
+            if not nome or nome in vistos:
+                continue
+            vistos.add(nome)
+            r = Gtk.ListBoxRow()
+            r.rede = (nome, seg)
+            r.add(Gtk.Label(label=f"{'✓ ' if uso == '*' else ''}{nome}    {sinal}%  {seg or 'aberta'}",
+                            xalign=0, margin=8))
+            lista.add(r)
+        lista.show_all()
+        estado.set_text(texto if not ok else
+                        "Clique duas vezes numa rede para conectar." if vistos else
+                        "Nenhuma rede Wi-Fi encontrada (no QEMU não há placa Wi-Fi).")
+    def buscar():
+        estado.set_text("Procurando redes…")
+        em_fundo(lambda: rodar("nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID",
+                               "device", "wifi", "list", "--rescan", "yes"), mostrar)
+    def conectar(_, linha):
+        nome, seg = linha.rede
+        senha = perguntar(janela, f"Senha de {nome} (vazio se já salva)", segredo=True) if seg else ""
+        if senha is None:
+            return
+        estado.set_text(f"Conectando a {nome}…")
+        cmd = ["nmcli", "device", "wifi", "connect", nome] + (["password", senha] if senha else [])
+        def fim(res):
+            aviso(janela, f"Conectado a {nome}." if res[0] else f"Falha ao conectar: {res[1]}")
+            buscar()
+        em_fundo(lambda: rodar(*cmd, t=60), fim)
+    lista.set_activate_on_single_click(False)
+    lista.connect("row-activated", conectar)
+    p.pack_start(estado, False, False, 0)
+    p.pack_start(rol, True, True, 0)
+    botao(p, "Procurar redes", buscar)
+    buscar()
+    return p
+
+def som():
+    p = pagina()
+    for tipo, titulo in (("sink", "Saída"), ("source", "Entrada")):
+        ok, texto = rodar("pactl", "-f", "json", "list", tipo + "s", t=5)
+        try:
+            disp = [d for d in json.loads(texto) if not d["name"].endswith(".monitor")] if ok else []
+        except ValueError:
+            disp = []
+        if not disp:
+            p.pack_start(Gtk.Label(label=f"{titulo}: nenhum dispositivo", xalign=0), False, False, 0)
+            continue
+        padrao = rodar("pactl", f"get-default-{tipo}", t=5)[1]
+        c = campo(p, titulo, combo(((d["name"], d["description"]) for d in disp), padrao))
+        escala = campo(p, f"Volume ({titulo.lower()})", Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
+        def ler_volume(tipo=tipo, escala=escala):
+            achou = re.search(r"(\d+)%", rodar("pactl", f"get-{tipo}-volume", f"@DEFAULT_{tipo.upper()}@", t=5)[1])
+            if achou:
+                escala.set_value(int(achou[1]))
+        def trocar(c, tipo=tipo, atualizar=ler_volume):
+            rodar("pactl", f"set-default-{tipo}", c.get_active_id(), t=5)
+            atualizar()
+        ler_volume()
+        c.connect("changed", trocar)
+        escala.connect("value-changed", lambda e, tipo=tipo: rodar(
+            "pactl", f"set-{tipo}-volume", f"@DEFAULT_{tipo.upper()}@", f"{int(e.get_value())}%", t=5))
+    return p
+
+def logo(_, c):
+    w = _.get_allocated_width() / 2
+    c.set_source_rgb(0.95, 0.69, 0.20)
+    c.arc(w, 60, 48, 0, 2 * math.pi)
+    c.fill()
+    c.set_source_rgb(0.106, 0.09, 0.188)
+    c.arc(w + 22, 46, 40, 0, 2 * math.pi)
+    c.fill()
+
+def sobre():
+    p = pagina()
+    desenho = Gtk.DrawingArea(height_request=120)
+    desenho.connect("draw", logo)
+    p.pack_start(desenho, False, False, 0)
+    info = Gtk.Label(justify=Gtk.Justification.CENTER, selectable=True)
+    p.pack_start(info, False, False, 0)
+    try:
+        with open("/etc/os-release") as f:
+            nome = dict(l.rstrip().split("=", 1) for l in f if "=" in l)["PRETTY_NAME"].strip('"')
+    except (OSError, KeyError):
+        nome = "LunoOS"
+    psutil.cpu_percent()
+    def atualizar():
+        m, d = psutil.virtual_memory(), psutil.disk_usage("/")
+        g = GLib.format_size
+        info.set_text(f"{nome}\nKernel {os.uname().release}\n\n"
+                      f"CPU: {psutil.cpu_percent():.0f}% de {psutil.cpu_count()} núcleo(s)\n"
+                      f"RAM: {g(m.total - m.available)} de {g(m.total)} ({m.percent:.0f}%)\n"
+                      f"Disco: {g(d.free)} livres de {g(d.total)}")
+        return True
+    atualizar()
+    GLib.timeout_add_seconds(2, atualizar)
+    return p
+
+estilo("luno-settings")
+j = Gtk.Window(title="Configurações", default_width=680, default_height=480)
+abas = Gtk.Notebook()
+j.add(abas)
+for titulo, p in (("Ponteiro & Aparência", aparencia()), ("Rede & Wi-Fi", rede(j)),
+                  ("Som", som()), ("Sobre o LunoOS", sobre())):
+    abas.append_page(p, Gtk.Label(label=titulo))
+j.connect("destroy", Gtk.main_quit)
+j.show_all()
+if "--rede" in sys.argv:
+    abas.set_current_page(1)
+if "--sobre" in sys.argv:
+    abas.set_current_page(3)
+Gtk.main()

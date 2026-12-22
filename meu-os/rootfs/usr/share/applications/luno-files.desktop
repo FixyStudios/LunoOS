@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Luno Files
+Comment=Gerenciador de arquivos
+Exec=luno-files
+Icon=system-file-manager
+Terminal=false
+Categories=System;FileManager;
+StartupNotify=false

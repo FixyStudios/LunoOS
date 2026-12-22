@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+import os, shutil, sys, time, urllib.parse
+sys.path.insert(0, "/usr/local/lib/lunoos")
+from luno_comum import *
+from gi.repository import GdkPixbuf, Gio
+
+CASA = os.path.expanduser("~")
+TRASH = os.path.join(CASA, ".local/share/Trash")
+LIXO, INFO = TRASH + "/files", TRASH + "/info"
+LUGARES = [
+    ("/home", "/home", "user-home"),
+    ("Documentos", os.path.join(CASA, "Documentos"), "folder-documents"),
+    ("Downloads", os.path.join(CASA, "Downloads"), "folder-download"),
+    ("Imagens", os.path.join(CASA, "Imagens"), "folder-pictures"),
+    ("Lixeira", LIXO, "user-trash"),
+]
+
+class Arquivos(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Luno Files", default_width=860, default_height=540)
+        for p in [CASA] + [c for _, c, _ in LUGARES if c != "/home"] + [INFO]:
+            os.makedirs(p, exist_ok=True)
+        self.pasta = CASA
+        raiz = Gtk.Box()
+        self.add(raiz)
+        lateral = Gtk.ListBox(width_request=188)
+        lateral.get_style_context().add_class("lateral")
+        for nome, caminho, icone in LUGARES:
+            h = Gtk.Box(spacing=8, margin=8)
+            h.add(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.MENU))
+            h.add(Gtk.Label(label=nome))
+            lateral.add(h)
+        lateral.connect("row-activated", lambda _, r: self.ir(LUGARES[r.get_index()][1]))
+        raiz.pack_start(lateral, False, False, 0)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+        raiz.pack_start(v, True, True, 0)
+        topo, acoes = Gtk.Box(spacing=6), Gtk.Box(spacing=6)
+        v.pack_start(topo, False, False, 0)
+        v.pack_start(acoes, False, False, 0)
+        botao(topo, "Voltar um nível", lambda: self.ir(os.path.dirname(self.pasta)))
+        self.barra = Gtk.Entry()
+        self.barra.connect("activate", lambda e: self.ir(os.path.expanduser(e.get_text())))
+        topo.pack_start(self.barra, True, True, 0)
+        for texto, acao in (("Nova pasta", self.nova), ("Renomear", self.renomear),
+                            ("Excluir", self.excluir), ("Restaurar", self.restaurar),
+                            ("Atualizar", self.listar)):
+            b = botao(acoes, texto, acao)
+            if texto == "Restaurar":
+                self.b_restaurar = b
+        self.ocultos = Gtk.CheckButton(label="Mostrar ocultos")
+        self.ocultos.connect("toggled", lambda _: self.listar())
+        acoes.pack_end(self.ocultos, False, False, 0)
+        # ícone, nome, tamanho, modificado, caminho
+        self.dados = Gtk.ListStore(str, str, str, str, str)
+        self.lista = Gtk.TreeView(model=self.dados)
+        col = Gtk.TreeViewColumn("Nome")
+        ic, tx = Gtk.CellRendererPixbuf(), Gtk.CellRendererText()
+        col.pack_start(ic, False)
+        col.pack_start(tx, True)
+        col.add_attribute(ic, "icon-name", 0)
+        col.add_attribute(tx, "text", 1)
+        col.set_expand(True)
+        self.lista.append_column(col)
+        for i, t in ((2, "Tamanho"), (3, "Modificado")):
+            self.lista.append_column(Gtk.TreeViewColumn(t, Gtk.CellRendererText(), text=i))
+        self.lista.connect("row-activated", lambda _, p, c: self.abrir(self.dados[p][4]))
+        self.lista.connect("key-press-event", self.tecla)
+        rol = Gtk.ScrolledWindow()
+        rol.add(self.lista)
+        v.pack_start(rol, True, True, 0)
+        self.show_all()
+        self.ir(CASA)
+
+    def tecla(self, _, e):
+        acao = {Gdk.KEY_Delete: self.excluir, Gdk.KEY_F2: self.renomear,
+                Gdk.KEY_BackSpace: lambda: self.ir(os.path.dirname(self.pasta))}.get(e.keyval)
+        if acao:
+            acao()
+            return True
+
+    def ir(self, pasta):
+        anterior, self.pasta = self.pasta, os.path.abspath(pasta)
+        if not self.listar():
+            self.pasta = anterior
+            self.listar()
+
+    def listar(self):
+        try:
+            itens = sorted(os.scandir(self.pasta), key=lambda e: (not e.is_dir(), e.name.lower()))
+        except OSError as erro:
+            aviso(self, f"Não foi possível abrir a pasta: {erro}")
+            return False
+        self.dados.clear()
+        for e in itens:
+            if e.name.startswith(".") and not self.ocultos.get_active():
+                continue
+            try:
+                s = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            self.dados.append(["folder" if e.is_dir() else "text-x-generic", e.name,
+                "" if e.is_dir() else GLib.format_size(s.st_size),
+                time.strftime("%d/%m/%Y %H:%M", time.localtime(s.st_mtime)), e.path])
+        self.barra.set_text(self.pasta)
+        self.b_restaurar.set_sensitive(self.pasta == LIXO)
+        return True
+
+    def selecionado(self):
+        modelo, it = self.lista.get_selection().get_selected()
+        return modelo[it][4] if it else None
+
+    def tentar(self, funcao):
+        try:
+            funcao()
+        except (OSError, shutil.Error, GLib.Error) as erro:
+            aviso(self, str(erro))
+        self.listar()
+
+    def destino(self, titulo, atual=""):
+        nome = perguntar(self, titulo, atual)
+        if not nome or nome == atual:
+            return None
+        alvo = os.path.join(self.pasta, nome)
+        if "/" in nome or nome in (".", "..") or os.path.lexists(alvo):
+            aviso(self, "Nome inválido ou já existente.")
+            return None
+        return alvo
+
+    def nova(self):
+        alvo = self.destino("Nome da nova pasta")
+        if alvo:
+            self.tentar(lambda: os.mkdir(alvo))
+
+    def renomear(self):
+        origem = self.selecionado()
+        if origem and self.pasta != LIXO:
+            alvo = self.destino("Novo nome", os.path.basename(origem))
+            if alvo:
+                self.tentar(lambda: os.rename(origem, alvo))
+
+    def excluir(self):
+        p = self.selecionado()
+        if not p or p in [c for _, c, _ in LUGARES]:
+            return
+        nome = os.path.basename(p)
+        definitivo = p.startswith(TRASH)
+        pergunta = "Excluir definitivamente" if definitivo else "Mover para a Lixeira"
+        if not aviso(self, f"{pergunta}: {nome}?", True):
+            return
+        def fazer():
+            if definitivo:
+                shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+                if os.path.dirname(p) == LIXO and os.path.exists(f"{INFO}/{nome}.trashinfo"):
+                    os.remove(f"{INFO}/{nome}.trashinfo")
+                return
+            final, n = nome, 1
+            while os.path.lexists(f"{LIXO}/{final}") or os.path.exists(f"{INFO}/{final}.trashinfo"):
+                n += 1
+                final = f"{nome}.{n}"
+            with open(f"{INFO}/{final}.trashinfo", "w") as f:
+                f.write(f"[Trash Info]\nPath={urllib.parse.quote(p)}\n"
+                        f"DeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
+            shutil.move(p, f"{LIXO}/{final}")
+        self.tentar(fazer)
+
+    def restaurar(self):
+        p = self.selecionado()
+        if not p or os.path.dirname(p) != LIXO:
+            return
+        def fazer():
+            info = f"{INFO}/{os.path.basename(p)}.trashinfo"
+            with open(info) as f:
+                antigo = next(urllib.parse.unquote(l[5:].strip()) for l in f if l.startswith("Path="))
+            if os.path.lexists(antigo):
+                raise OSError("Já existe um item no local original.")
+            shutil.move(p, antigo)
+            os.remove(info)
+        self.tentar(fazer)
+
+    def abrir(self, p):
+        if os.path.isdir(p):
+            return self.ir(p)
+        tipo = Gio.content_type_guess(p, None)[0]
+        try:
+            if tipo.startswith("image/"):
+                j = Gtk.Window(title=os.path.basename(p))
+                j.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(p, 960, 640)))
+                j.show_all()
+            elif Gio.content_type_is_a(tipo, "text/plain") or os.path.getsize(p) == 0:
+                Gio.Subprocess.new(["luno-terminal", "-e", "nano", "--", p], 0)
+            else:
+                Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(p).get_uri(), None)
+        except (OSError, GLib.Error) as erro:
+            aviso(self, f"Não há aplicativo para abrir este arquivo.\n{erro}")
+
+estilo("luno-files")
+Arquivos().connect("destroy", Gtk.main_quit)
+Gtk.main()

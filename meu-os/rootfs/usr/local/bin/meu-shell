@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""LunoOS - Desktop Shell (etapa 1)."""
+import json
+import os
+import subprocess
+import time
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+
+CSS = b"""
+window { background-color: #1b1730; color: #edeaf6; font-family: Cantarell; }
+#hora { font-size: 132px; font-weight: 800; color: #f2b134; }
+#data { font-size: 26px; }
+#status { font-size: 16px; color: #b9b2d6; }
+#dock {
+    background-color: #2a2447; padding: 10px 14px; border-radius: 22px;
+    border: 1px solid #4a4079;
+}
+#dock button {
+    background: #3a3261; color: #edeaf6; border: 2px solid transparent;
+    border-radius: 12px; padding: 8px 12px; box-shadow: none; text-shadow: none;
+}
+#dock button.atalho { border-radius: 16px; padding: 8px 10px; min-width: 78px; }
+#dock button.atalho label { font-size: 12px; }
+#dock button:hover { background: #4a4079; }
+#dock button:focus { border-color: #f2b134; }
+#dock button.confirmar { background: #f2b134; color: #1b1730; }
+button {
+    background: #3a3261; color: #edeaf6; border: 2px solid transparent;
+    border-radius: 8px; padding: 10px 18px; box-shadow: none; text-shadow: none;
+}
+button:hover { background: #4a4079; }
+button:focus { border-color: #f2b134; }
+button.confirmar { background: #f2b134; color: #1b1730; }
+"""
+
+DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
+        "sexta-feira", "sábado", "domingo"]
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
+         "agosto", "setembro", "outubro", "novembro", "dezembro"]
+
+
+def saida(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=2,
+                              check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def abrir(*cmd):
+    try:
+        processo = subprocess.Popen(cmd)
+    except OSError as erro:
+        print(f"Falha ao abrir {cmd[0]}: {erro}", flush=True)
+        return
+    # Recolhe o processo quando terminar
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, processo.pid, lambda *_: None)
+
+
+def estado_rede():
+    for linha in saida("nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device").splitlines():
+        tipo, estado, nome = (linha.split(":", 2) + ["", ""])[:3]
+        if tipo in ("wifi", "ethernet") and estado.startswith(("connected", "conectado")):
+            return f"{'Wi-Fi' if tipo == 'wifi' else 'Cabo'}: {nome}"
+    return "Sem rede"
+
+
+def estado_som():
+    partes = saida("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").split()
+    if len(partes) < 2:
+        return "Som indisponível"
+    if "[MUTED]" in partes:
+        return "Som mudo"
+    return f"Volume {round(float(partes[1]) * 100)}%"
+
+
+class Shell(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Luno Shell")
+        # Janela do tipo "desktop": sem borda e sempre atrás dos aplicativos
+        self.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        self.set_decorated(False)
+        self.connect("delete-event", lambda *_: True)
+
+        tela = Gdk.Screen.get_default()
+        tela.connect("size-changed", self.ajustar)
+        tela.connect("monitors-changed", self.ajustar)
+
+        raiz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin=48)
+        self.add(raiz)
+
+        self.hora = Gtk.Label(name="hora", xalign=0)
+        self.data = Gtk.Label(name="data", xalign=0)
+        self.status = Gtk.Label(name="status", xalign=0, margin_top=24)
+        for rotulo in (self.hora, self.data, self.status):
+            raiz.pack_start(rotulo, False, False, 0)
+
+        dock = Gtk.Box(name="dock", spacing=8, halign=Gtk.Align.CENTER)
+        raiz.pack_end(dock, False, False, 0)
+
+        for texto, dica, icone, cmd in (
+                ("Arquivos", "Luno Files", "system-file-manager", ["luno-files"]),
+                ("Terminal", "Luno Terminal", "utilities-terminal", ["luno-terminal"]),
+                ("Ajustes", "Luno Settings", "preferences-system", ["luno-settings"])):
+            self.atalho(dock, texto, dica, icone, cmd)
+        dock.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL),
+                        False, False, 4)
+        self.botao(dock, "Wi-Fi", lambda _: abrir("luno-settings", "--rede"))
+        self.botao(dock, "Volume −", lambda _: self.volume("set-volume", "5%-"))
+        self.botao(dock, "Volume +", lambda _: self.volume("set-volume", "5%+"))
+        self.botao(dock, "Mudo", lambda _: self.volume("set-mute", "toggle"))
+        self.botao_confirmar(dock, "Reiniciar", "reboot")
+        self.botao_confirmar(dock, "Desligar", "poweroff")
+
+        self.fundo_mtime = None
+        self.fundo = {"cores": ["#1b1730", "#46306e"]}
+        self.imagem, self.escalada = None, None
+        self.set_app_paintable(True)
+        self.connect("draw", self.pintar)
+        self.ver_fundo()
+        GLib.timeout_add_seconds(1, self.ver_fundo)
+        self.ajustar()
+        self.atualizar_relogio()
+        self.atualizar_status()
+        GLib.timeout_add_seconds(1, self.atualizar_relogio)
+        GLib.timeout_add_seconds(5, self.atualizar_status)
+
+    def ver_fundo(self):
+        arq = os.path.expanduser("~/.config/luno/aparencia.json")
+        try:
+            mtime = os.stat(arq).st_mtime_ns
+        except OSError:
+            return True
+        if mtime == self.fundo_mtime:
+            return True
+        try:
+            with open(arq, encoding="utf-8") as f:
+                self.fundo = json.load(f)
+        except (OSError, ValueError):
+            return True
+        self.fundo_mtime, self.imagem, self.escalada = mtime, None, None
+        caminho = self.fundo.get("imagem")
+        if caminho:
+            try:
+                self.imagem = GdkPixbuf.Pixbuf.new_from_file(caminho)
+            except GLib.Error:
+                self.imagem = None
+        self.queue_draw()
+        return True
+
+    def pintar(self, _, c):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        grad = cairo.LinearGradient(0, 0, w, h)
+        for i, hexa in enumerate(self.fundo.get("cores", ["#1b1730", "#1b1730"])):
+            cor = Gdk.RGBA()
+            cor.parse(hexa)
+            grad.add_color_stop_rgb(i, cor.red, cor.green, cor.blue)
+        c.set_source(grad)
+        c.paint()
+        if self.imagem:
+            if not self.escalada or self.escalada[0] != (w, h):
+                e = max(w / self.imagem.get_width(), h / self.imagem.get_height())
+                pix = self.imagem.scale_simple(round(self.imagem.get_width() * e),
+                    round(self.imagem.get_height() * e), GdkPixbuf.InterpType.BILINEAR)
+                self.escalada = ((w, h), pix)
+            pix = self.escalada[1]
+            Gdk.cairo_set_source_pixbuf(c, pix, (w - pix.get_width()) / 2, (h - pix.get_height()) / 2)
+            c.paint()
+        return False
+
+    def atalho(self, caixa, texto, dica, icone, cmd):
+        """Atalho fixo da dock: ícone em cima e o nome do aplicativo."""
+        b = Gtk.Button(tooltip_text=dica)
+        b.get_style_context().add_class("atalho")
+        miolo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        miolo.pack_start(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.DND),
+                         False, False, 0)
+        miolo.pack_start(Gtk.Label(label=texto), False, False, 0)
+        b.add(miolo)
+        b.connect("realize", lambda w: w.get_event_window().set_cursor(
+            Gdk.Cursor.new_from_name(w.get_display(), "pointer")))
+        b.connect("clicked", lambda _, c=cmd: abrir(*c))
+        caixa.pack_start(b, False, False, 0)
+        return b
+
+    def botao(self, caixa, texto, acao):
+        b = Gtk.Button(label=texto)
+        b.connect("realize", lambda w: w.get_event_window().set_cursor(
+            Gdk.Cursor.new_from_name(w.get_display(), "pointer")))
+        b.connect("clicked", acao)
+        caixa.pack_start(b, False, False, 0)
+        return b
+
+    def botao_confirmar(self, caixa, texto, comando):
+        """O primeiro clique pede confirmação; o segundo executa."""
+        def voltar(b):
+            b.set_label(texto)
+            b.get_style_context().remove_class("confirmar")
+            return False
+
+        def clicar(b):
+            if b.get_style_context().has_class("confirmar"):
+                abrir("systemctl", comando)
+                return
+            b.set_label(f"Confirmar: {texto.lower()}")
+            b.get_style_context().add_class("confirmar")
+            GLib.timeout_add_seconds(4, voltar, b)
+
+        self.botao(caixa, texto, clicar)
+
+    def volume(self, acao, valor):
+        limite = ["-l", "1.0"] if acao == "set-volume" else []
+        saida("wpctl", acao, *limite, "@DEFAULT_AUDIO_SINK@", valor)
+        self.atualizar_status()
+
+    def ajustar(self, *_):
+        display = Gdk.Display.get_default()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        area = monitor.get_geometry()
+        self.move(area.x, area.y)
+        self.set_size_request(area.width, area.height)
+        self.resize(area.width, area.height)
+
+    def atualizar_relogio(self):
+        agora = time.localtime()
+        self.hora.set_text(time.strftime("%H:%M", agora))
+        self.data.set_text(
+            f"{DIAS[agora.tm_wday]}, {agora.tm_mday} de {MESES[agora.tm_mon - 1]}")
+        return True
+
+    def atualizar_status(self):
+        self.status.set_text(f"{estado_rede()}\n{estado_som()}")
+        return True
+
+
+def main():
+    GLib.set_prgname("meu-shell")
+    Gtk.Settings.get_default().set_property("gtk-icon-theme-name", "Adwaita")
+    estilo = Gtk.CssProvider()
+    estilo.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), estilo, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    Shell().show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

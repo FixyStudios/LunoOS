@@ -1,0 +1,79 @@
+# Kernel, boot live e sistema
+linux-image-amd64
+initramfs-tools
+live-boot
+live-boot-initramfs-tools
+systemd-sysv
+udev
+kmod
+dbus
+dbus-user-session
+libpam-systemd
+polkitd
+sudo
+locales
+tzdata
+nano
+less
+
+# Rede e Wi-Fi
+network-manager
+wpasupplicant
+wireless-regdb
+rfkill
+iproute2
+ca-certificates
+
+# Firmware e microcódigo
+firmware-linux-free
+firmware-misc-nonfree
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-mediatek
+firmware-intel-graphics
+firmware-amd-graphics
+firmware-sof-signed
+intel-microcode
+amd64-microcode
+
+# Áudio
+pipewire-audio
+alsa-utils
+alsa-ucm-conf
+rtkit
+
+# Gráficos
+xserver-xorg-core
+xserver-xorg-input-libinput
+xinit
+xauth
+x11-xserver-utils
+x11-xkb-utils
+xkb-data
+libgl1-mesa-dri
+openbox
+xterm
+fonts-cantarell
+fonts-dejavu-core
+
+# Desktop Shell
+python3
+python3-gi
+gir1.2-gtk-3.0
+python3-cairo
+python3-gi-cairo
+libx11-6
+libxcursor1
+
+# Aplicativos LunoOS (Files, Terminal, Settings, ícones e papel de parede)
+gir1.2-vte-2.91
+libvte-2.91-0
+python3-psutil
+pulseaudio-utils
+adwaita-icon-theme
+hicolor-icon-theme
+librsvg2-common
+shared-mime-info
+libgdk-pixbuf-2.0-0

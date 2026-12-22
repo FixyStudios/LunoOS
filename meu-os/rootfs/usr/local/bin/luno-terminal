@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+import os, sys
+sys.path.insert(0, "/usr/local/lib/lunoos")
+from luno_comum import *
+gi.require_version("Vte", "2.91")
+from gi.repository import Pango, Vte
+
+def cor(h):
+    c = Gdk.RGBA()
+    c.parse(h)
+    return c
+
+class Terminal(Gtk.Window):
+    def __init__(self, comando):
+        super().__init__(title="Luno Terminal", default_width=820, default_height=500)
+        self.abas = Gtk.Notebook(scrollable=True, show_border=False)
+        self.seq = 0
+        self.add(self.abas)
+        mais = Gtk.Button(label="+", visible=True, tooltip_text="Nova aba (Ctrl+Shift+T)")
+        mais.connect("clicked", lambda _: self.nova())
+        self.abas.set_action_widget(mais, Gtk.PackType.END)
+        self.nova(comando)
+        self.show_all()
+
+    def nova(self, comando=None):
+        self.seq += 1
+        t = Vte.Terminal(scrollback_lines=10000)
+        t.set_font(Pango.FontDescription("DejaVu Sans Mono 12"))
+        t.set_colors(cor("#edeaf6"), cor("#161226"), None)
+        t.set_color_cursor(cor("#f2b134"))
+        t.connect("key-press-event", self.ao_teclar)
+        t.spawn_async(Vte.PtyFlags.DEFAULT, os.getcwd(), comando or ["/bin/bash"], None,
+                      GLib.SpawnFlags.SEARCH_PATH, None, None, -1, None, None)
+        rolagem = Gtk.ScrolledWindow()
+        rolagem.add(t)
+        cab = Gtk.Box(spacing=6)
+        cab.add(Gtk.Label(label=f"Terminal {self.seq}"))
+        x = Gtk.Button(label="×", relief=Gtk.ReliefStyle.NONE)
+        x.connect("clicked", lambda _, p=rolagem: self.fechar(p))
+        cab.add(x)
+        cab.show_all()
+        rolagem.show_all()
+        t.connect("child-exited", lambda *_, p=rolagem: self.fechar(p))
+        self.abas.set_current_page(self.abas.append_page(rolagem, cab))
+        t.grab_focus()
+
+    def ao_teclar(self, terminal, evento):
+        """Roda antes do VTE, senão Ctrl+Shift vai para o shell em vez da aba."""
+        M = Gdk.ModifierType
+        if not (evento.state & M.CONTROL_MASK and evento.state & M.SHIFT_MASK):
+            return False
+        tecla = Gdk.keyval_to_lower(evento.keyval)
+        if tecla == Gdk.KEY_c:
+            terminal.copy_clipboard_format(Vte.Format.TEXT)
+        elif tecla == Gdk.KEY_v:
+            terminal.paste_clipboard()
+        elif tecla == Gdk.KEY_t:
+            self.nova()
+        elif tecla == Gdk.KEY_w:
+            self.fechar(terminal.get_parent())
+        else:
+            return False
+        return True
+
+    def fechar(self, pagina):
+        n = self.abas.page_num(pagina)
+        if n >= 0:
+            self.abas.remove_page(n)
+            pagina.destroy()
+        if self.abas.get_n_pages() == 0:
+            self.destroy()
+
+estilo("luno-terminal")
+args = sys.argv[1:]
+Terminal(args[1:] if args[:1] == ["-e"] else None).connect("destroy", Gtk.main_quit)
+Gtk.main()

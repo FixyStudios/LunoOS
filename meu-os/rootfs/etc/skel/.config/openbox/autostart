@@ -1,0 +1,33 @@
+# Se houver monitor externo, desliga a tela interna do notebook.
+# Mude para 0 se quiser usar as duas telas.
+SOMENTE_EXTERNA=1
+
+if [ "$SOMENTE_EXTERNA" = 1 ]; then
+    externa=$(xrandr --query | awk '$2=="connected" && $1 !~ /^(eDP|LVDS)/ {print $1; exit}')
+    if [ -n "$externa" ]; then
+        xrandr --output "$externa" --auto --primary
+        for interna in $(xrandr --query | awk '$2=="connected" && $1 ~ /^(eDP|LVDS)/ {print $1}'); do
+            xrandr --output "$interna" --off
+        done
+    fi
+fi
+
+xsetroot -solid '#1b1730' -cursor_name left_ptr
+xset s off -dpms
+mkdir -p "$HOME/Documentos" "$HOME/Downloads" "$HOME/Imagens"
+
+# Ponteiro: localizador, cantos ativos, menu e controles
+(
+    while true; do
+        /usr/local/bin/luno-ponteiro >> "$HOME/.luno-ponteiro.log" 2>&1
+        sleep 1
+    done
+) &
+
+# O shell reinicia sozinho se fechar ou travar
+(
+    while true; do
+        /usr/local/bin/meu-shell >> "$HOME/.meu-shell.log" 2>&1
+        sleep 1
+    done
+) &

@@ -1,0 +1,6 @@
+PRETTY_NAME="LunoOS 0.1"
+NAME="LunoOS"
+VERSION_ID="0.1"
+VERSION="0.1"
+ID=lunoos
+ID_LIKE=debian
