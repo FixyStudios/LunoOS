@@ -18,27 +18,29 @@ from luno_comum import estilo
 
 CSS = b"""
 window { background-color: #1b1730; color: #edeaf6; font-family: Cantarell; }
-#hora { font-size: 132px; font-weight: 800; color: #f2b134; }
-#data { font-size: 26px; color: #b9b2d6; }
-#status { font-size: 15px; color: #b9b2d6; }
+#hora { font-size: 112px; font-weight: 800; color: #f2b134; letter-spacing: -2px; }
+#data { font-size: 22px; color: #b9b2d6; }
+#status { font-size: 14px; color: #b9b2d6; }
 #dock {
-    background-color: #2a2447; padding: 12px 18px; border-radius: 26px;
+    background-color: #2a2447; padding: 10px 16px; border-radius: 24px;
     border: 1px solid #4a4079;
 }
 #dock button {
     background: #3a3261; color: #edeaf6; border: 2px solid transparent;
-    border-radius: 14px; padding: 10px 14px; box-shadow: none; text-shadow: none;
+    border-radius: 14px; padding: 8px; min-width: 52px; min-height: 52px;
+    box-shadow: none; text-shadow: none;
 }
-#dock button.atalho { border-radius: 18px; padding: 10px 12px; min-width: 86px; }
-#dock button.atalho label { font-size: 12px; font-weight: 600; }
-#dock button:hover { background: #4a4079; }
+#dock button:hover { background: #4a4079; border-color: #6a5a99; }
 #dock button:focus { border-color: #f2b134; }
 #dock button.ativo { border-color: #f2b134; background: #463a77; }
 #dock button.confirmar { background: #f2b134; color: #1b1730; }
+#dock button.sistema { background: #332b55; }
+#dock button.sistema:hover { background: #4a4079; }
 #badge {
-    background: #241f3d; color: #f2b134; border: 1px solid #4a4079;
-    border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 700;
+    background: #241f3d; color: #b9b2d6; border: 1px solid #4a4079;
+    border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 600;
 }
+#indicador { color: #f2b134; font-size: 10px; margin-top: -4px; }
 """
 
 DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
@@ -47,10 +49,10 @@ MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
          "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
 DOCK_APPS = (
-    ("Arquivos", "Luno Files", "system-file-manager", ["luno-files"]),
-    ("Terminal", "Luno Terminal", "utilities-terminal", ["luno-terminal"]),
-    ("Ajustes", "Luno Settings", "preferences-system", ["luno-settings"]),
-    ("Tarefas", "Luno Tasks", "applications-task-manager", ["luno-tasks"]),
+    ("Arquivos", "system-file-manager", ["luno-files"]),
+    ("Terminal", "utilities-terminal", ["luno-terminal"]),
+    ("Ajustes", "preferences-system", ["luno-settings"]),
+    ("Tarefas", "applications-task-manager", ["luno-tasks"]),
 )
 
 
@@ -89,7 +91,9 @@ def estado_som():
 
 
 def app_rodando(executavel):
-    return bool(saida("pgrep", "-x", executavel))
+    # pgrep -x casa pelo nome do processo (comm), mas scripts Python rodam como
+    # "python3"; por isso usamos -f para casar pela linha de comando inteira.
+    return bool(saida("pgrep", "-f", executavel))
 
 
 class Shell(Gtk.Window):
@@ -112,21 +116,33 @@ class Shell(Gtk.Window):
         for rotulo in (self.hora, self.data, self.status):
             raiz.pack_start(rotulo, False, False, 0)
 
-        self.badge = Gtk.Label(name="badge", xalign=0)
+        self.badge = Gtk.Label(name="badge", xalign=0, margin_top=8)
         raiz.pack_start(self.badge, False, False, 0)
 
-        dock = Gtk.Box(name="dock", spacing=10, halign=Gtk.Align.CENTER)
+        dock = Gtk.Box(name="dock", spacing=6, halign=Gtk.Align.CENTER)
         raiz.pack_end(dock, False, False, 0)
 
         self.botoes = {}
-        for texto, dica, icone, cmd in DOCK_APPS:
-            self.botoes[cmd[0]] = self.atalho(dock, texto, dica, icone, cmd)
-        dock.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL),
-                        False, False, 8)
-        self.botao(dock, "Wi-Fi", lambda _: abrir("luno-settings", "--rede"))
-        self.botao(dock, "Volume −", lambda _: self.volume("set-volume", "5%-"))
-        self.botao(dock, "Volume +", lambda _: self.volume("set-volume", "5%+"))
-        self.botao(dock, "Mudo", lambda _: self.volume("set-mute", "toggle"))
+        for nome, icone, cmd in DOCK_APPS:
+            self.botoes[cmd[0]] = self.atalho(dock, nome, icone, cmd)
+        self.separador(dock)
+
+        # Acessibilidade: botões visíveis para Menu e Controles Rápidos
+        self.icone_botao(dock, "view-grid", "Menu Iniciar",
+                         lambda _: abrir("luno-ponteiro", "--menu"), sistema=True)
+        self.icone_botao(dock, "preferences-system", "Controles Rápidos",
+                         lambda _: abrir("luno-ponteiro", "--controles"), sistema=True)
+        self.separador(dock)
+
+        self.icone_botao(dock, "network-wireless", "Wi-Fi e Rede",
+                         lambda _: abrir("luno-settings", "--rede"), sistema=True)
+        self.icone_botao(dock, "audio-volume-high", "Volume +",
+                         lambda _: self.volume("set-volume", "5%+"), sistema=True)
+        self.icone_botao(dock, "audio-volume-low", "Volume −",
+                         lambda _: self.volume("set-volume", "5%-"), sistema=True)
+        self.icone_botao(dock, "audio-volume-muted", "Mudo",
+                         lambda _: self.volume("set-mute", "toggle"), sistema=True)
+        self.separador(dock)
         self.botao_confirmar(dock, "Reiniciar", "reboot")
         self.botao_confirmar(dock, "Desligar", "poweroff")
 
@@ -188,20 +204,36 @@ class Shell(Gtk.Window):
             c.paint()
         return False
 
-    def atalho(self, caixa, texto, dica, icone, cmd):
+    def atalho(self, caixa, nome, icone, cmd):
         """Atalho fixo da dock: ícone em cima e o nome do aplicativo."""
-        b = Gtk.Button(tooltip_text=dica)
+        b = Gtk.Button(tooltip_text=nome)
         b.get_style_context().add_class("atalho")
-        miolo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        miolo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         img = Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.DND)
         miolo.pack_start(img, False, False, 0)
-        miolo.pack_start(Gtk.Label(label=texto), False, False, 0)
+        miolo.pack_start(Gtk.Label(label=nome), False, False, 0)
         b.add(miolo)
         b.connect("realize", lambda w: w.get_event_window().set_cursor(
             Gdk.Cursor.new_from_name(w.get_display(), "pointer")))
         b.connect("clicked", lambda _, c=cmd: abrir(*c))
         caixa.pack_start(b, False, False, 0)
         return b
+
+    def icone_botao(self, caixa, icone, dica, acao, sistema=False):
+        b = Gtk.Button(tooltip_text=dica)
+        if sistema:
+            b.get_style_context().add_class("sistema")
+        img = Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR)
+        b.add(img)
+        b.connect("realize", lambda w: w.get_event_window().set_cursor(
+            Gdk.Cursor.new_from_name(w.get_display(), "pointer")))
+        b.connect("clicked", acao)
+        caixa.pack_start(b, False, False, 0)
+        return b
+
+    def separador(self, caixa):
+        s = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+        caixa.pack_start(s, False, False, 6)
 
     def botao(self, caixa, texto, acao):
         b = Gtk.Button(label=texto)
@@ -248,16 +280,6 @@ class Shell(Gtk.Window):
             f"{DIAS[agora.tm_wday]}, {agora.tm_mday} de {MESES[agora.tm_mon - 1]} de {agora.tm_year}")
         return True
 
-    def _fundo(self, trabalho, aplicar):
-        """Roda trabalho em thread de fundo; aplica o resultado na thread GTK."""
-        def alvo():
-            try:
-                resultado = trabalho()
-            except Exception as e:
-                resultado = ("erro", str(e))
-            GLib.idle_add(aplicar, resultado)
-        threading.Thread(target=alvo, daemon=True).start()
-
     def atualizar_status(self):
         def trabalho():
             return f"{estado_rede()}   ·   {estado_som()}"
@@ -285,6 +307,15 @@ class Shell(Gtk.Window):
             return False
         self._fundo(trabalho, aplicar)
         return True
+
+    def _fundo(self, trabalho, aplicar):
+        def alvo():
+            try:
+                resultado = trabalho()
+            except Exception as e:
+                resultado = ("erro", str(e))
+            GLib.idle_add(aplicar, resultado)
+        threading.Thread(target=alvo, daemon=True).start()
 
 
 def main():

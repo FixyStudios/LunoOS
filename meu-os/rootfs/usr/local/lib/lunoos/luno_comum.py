@@ -12,8 +12,9 @@ card, .card { background: #241f3d; border: 1px solid #4a4079; border-radius: 12p
 
 button { background: #3a3261; color: #edeaf6; border: 2px solid transparent;
          border-radius: 10px; padding: 10px 18px; min-height: 40px;
-         box-shadow: none; text-shadow: none; font-size: 13px; font-weight: 600; }
-button:hover { background: #4a4079; }
+         box-shadow: none; text-shadow: none; font-size: 13px; font-weight: 600;
+         transition: background 120ms, border-color 120ms; }
+button:hover { background: #4a4079; border-color: #6a5a99; }
 button:focus { border-color: #f2b134; outline: none; }
 button:checked, button.confirmar, button.ativo { background: #f2b134; color: #1b1730; }
 button.perigo { background: #5a2b3a; }
