@@ -87,7 +87,7 @@ no_chroot apt-get install -y --no-install-recommends "${PACOTES[@]}"
 
 msg "4/6 Aplicando a personalização"
 cp -r --preserve=mode "$DIR/rootfs/." "$ROOT/"
-chmod 755 "$ROOT/usr/local/bin/meu-shell" "$ROOT/usr/local/bin/luno-ponteiro" "$ROOT"/usr/local/bin/luno-{files,terminal,settings,tasks} "$ROOT/etc/skel/.config/openbox/autostart"
+chmod 755 "$ROOT/usr/local/bin/meu-shell" "$ROOT/usr/local/bin/luno-ponteiro" "$ROOT"/usr/local/bin/luno-{files,terminal,settings,tasks} "$ROOT/etc/skel/.config/openbox/autostart" "$ROOT/usr/local/sbin/luno-otimizar-memoria"
 chmod 440 "$ROOT/etc/sudoers.d/meu-os"
 sed -i "s/@USUARIO@/$USUARIO/g" \
     "$ROOT/etc/systemd/system/getty@tty1.service.d/autologin.conf" \
@@ -117,6 +117,11 @@ no_chroot useradd -m -s /bin/bash -G sudo,netdev,audio,video,plugdev "$USUARIO"
 echo "$USUARIO:$SENHA" | no_chroot chpasswd
 
 no_chroot systemctl enable NetworkManager.service
+no_chroot systemctl enable zramswap.service
+# Boot rápido: sem tarefas diárias do apt e sem esperar a rede ficar pronta.
+# (ModemManager não é instalado, por causa do --no-install-recommends.)
+no_chroot systemctl disable apt-daily.timer apt-daily-upgrade.timer
+no_chroot systemctl mask NetworkManager-wait-online.service
 no_chroot systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
 no_chroot systemctl set-default multi-user.target
 no_chroot update-initramfs -u

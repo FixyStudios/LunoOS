@@ -2,18 +2,20 @@ import json, os, subprocess, threading
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
+import luno_efeitos
 
 CFG = os.path.expanduser("~/.config/luno")
 CSS = b"""
 window, dialog { background: #1b1730; color: #edeaf6; font-family: Cantarell; }
 headerbar, notebook header, .lateral, .lateral row { background: #2a2447; color: #edeaf6; }
+notebook, notebook > stack, viewport { background-color: #1b1730; }
 card, .card { background: #241f3d; border: 1px solid #4a4079; border-radius: 12px; }
 
 button { background: #3a3261; color: #edeaf6; border: 2px solid transparent;
          border-radius: 10px; padding: 10px 18px; min-height: 40px;
          box-shadow: none; text-shadow: none; font-size: 13px; font-weight: 600;
-         transition: background 120ms, border-color 120ms; }
+         transition: all 180ms ease; }
 button:hover { background: #4a4079; border-color: #6a5a99; }
 button:focus { border-color: #f2b134; outline: none; }
 button:checked, button.confirmar, button.ativo { background: #f2b134; color: #1b1730; }
@@ -48,6 +50,7 @@ scrollbar slider:hover { background: #f2b134; }
 
 list, treeview.view { background-color: #241f3d; color: #edeaf6; border: 1px solid #4a4079; border-radius: 8px; }
 treeview.view:selected, row:selected, .lateral row:selected { background: #f2b134; color: #1b1730; }
+entry, switch, switch slider, notebook tab, row, scrollbar slider { transition: all 180ms ease; }
 """
 
 def estilo(nome):
@@ -58,6 +61,32 @@ def estilo(nome):
     p = Gtk.CssProvider()
     p.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, 600)
+    seguir_animacoes()
+
+_monitor = None
+
+def seguir_animacoes():
+    """Aplica a preferência agora e sempre que o Luno Settings a mudar."""
+    global _monitor
+    def aplicar(*_):
+        Gtk.Settings.get_default().set_property("gtk-enable-animations",
+                                                luno_efeitos.duracao() > 0)
+    aplicar()
+    _monitor = Gio.File.new_for_path(luno_efeitos.ARQ).monitor_file(
+        Gio.FileMonitorFlags.WATCH_MOVES, None)
+    _monitor.connect("changed", aplicar)
+
+def revelador(filho, tipo=Gtk.RevealerTransitionType.CROSSFADE):
+    """Envolve um painel para que ele surja suavemente sempre que aparecer."""
+    r = Gtk.Revealer(transition_type=tipo)
+    r.add(filho)
+    def mostrar(w):
+        w.set_transition_duration(luno_efeitos.duracao())
+        w.set_reveal_child(True)
+        return False
+    r.connect("map", lambda w: GLib.idle_add(mostrar, w))
+    r.connect("unmap", lambda w: w.set_reveal_child(False))
+    return r
 
 def ler(nome):
     try:

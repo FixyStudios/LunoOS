@@ -2,6 +2,7 @@
 import json, math, os, re, sys, subprocess
 sys.path.insert(0, "/usr/local/lib/lunoos")
 from luno_comum import *
+import luno_efeitos
 import psutil
 
 FUNDOS = {
@@ -63,6 +64,19 @@ def aparencia(janela):
     img.set_current_folder(os.path.expanduser("~/Imagens"))
     img.connect("file-set", lambda b: gravar("aparencia.json",
                                              imagem=b.get_filename()))
+
+    secao(p, "Animações e Efeitos Visuais")
+    efeitos = luno_efeitos.ler()
+    chave = campo(p, "Ativar Animações",
+                  Gtk.Switch(active=efeitos["animacoes"], halign=Gtk.Align.START))
+    vel = campo(p, "Velocidade", combo(
+        ((k, v[0]) for k, v in luno_efeitos.VELOCIDADES.items()), efeitos["velocidade"]))
+    vel.set_sensitive(efeitos["animacoes"])
+    def mudar_chave(w, _):
+        vel.set_sensitive(w.get_active())
+        luno_efeitos.aplicar(animacoes=w.get_active())
+    chave.connect("notify::active", mudar_chave)
+    vel.connect("changed", lambda c: luno_efeitos.aplicar(velocidade=c.get_active_id()))
 
     secao(p, "Ponteiro")
     tam = campo(p, "Tamanho do cursor", combo(
@@ -390,7 +404,9 @@ paginas = [
     ("Atalhos & Sobre", atalhos_sobre()),
 ]
 for titulo, pagina_ in paginas:
-    abas.append_page(pagina_, Gtk.Label(label=titulo))
+    rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    rolagem.add(revelador(pagina_))
+    abas.append_page(rolagem, Gtk.Label(label=titulo))
 j.connect("destroy", Gtk.main_quit)
 j.show_all()
 if "--rede" in sys.argv:

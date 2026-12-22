@@ -1,0 +1,5 @@
+#!/bin/sh
+# Grava dados pendentes e descarta só o cache de páginas (não encerra nada).
+set -e
+sync
+echo 1 > /proc/sys/vm/drop_caches

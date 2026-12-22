@@ -79,3 +79,7 @@ hicolor-icon-theme
 librsvg2-common
 shared-mime-info
 libgdk-pixbuf-2.0-0
+
+# Efeitos visuais e desempenho
+picom
+zram-tools

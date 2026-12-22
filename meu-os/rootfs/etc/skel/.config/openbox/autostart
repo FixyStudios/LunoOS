@@ -16,6 +16,9 @@ xsetroot -solid '#1b1730' -cursor_name left_ptr
 xset s off -dpms
 mkdir -p "$HOME/Documentos" "$HOME/Downloads" "$HOME/Imagens"
 
+# Compositor (só sobe se as animações estiverem ligadas)
+python3 /usr/local/lib/lunoos/luno_efeitos.py &
+
 # Ponteiro: localizador, cantos ativos, menu e controles
 (
     while true; do

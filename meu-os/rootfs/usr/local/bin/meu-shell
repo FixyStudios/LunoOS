@@ -14,7 +14,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 sys.path.insert(0, "/usr/local/lib/lunoos")
-from luno_comum import estilo
+from luno_comum import estilo, revelador
 
 CSS = b"""
 window { background-color: #1b1730; color: #edeaf6; font-family: Cantarell; }
@@ -22,13 +22,13 @@ window { background-color: #1b1730; color: #edeaf6; font-family: Cantarell; }
 #data { font-size: 22px; color: #b9b2d6; }
 #status { font-size: 14px; color: #b9b2d6; }
 #dock {
-    background-color: #2a2447; padding: 10px 16px; border-radius: 24px;
+    background-color: rgba(42, 36, 71, 0.90); padding: 10px 16px; border-radius: 24px;
     border: 1px solid #4a4079;
 }
 #dock button {
     background: #3a3261; color: #edeaf6; border: 2px solid transparent;
     border-radius: 14px; padding: 8px; min-width: 52px; min-height: 52px;
-    box-shadow: none; text-shadow: none;
+    box-shadow: none; text-shadow: none; transition: all 180ms ease;
 }
 #dock button:hover { background: #4a4079; border-color: #6a5a99; }
 #dock button:focus { border-color: #f2b134; }
@@ -120,7 +120,8 @@ class Shell(Gtk.Window):
         raiz.pack_start(self.badge, False, False, 0)
 
         dock = Gtk.Box(name="dock", spacing=6, halign=Gtk.Align.CENTER)
-        raiz.pack_end(dock, False, False, 0)
+        raiz.pack_end(revelador(dock, Gtk.RevealerTransitionType.SLIDE_UP),
+                      False, False, 0)
 
         self.botoes = {}
         for nome, icone, cmd in DOCK_APPS:

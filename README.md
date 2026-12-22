@@ -4,7 +4,7 @@
 
 **Distribuição Linux customizada, leve e moderna — feita para leigos e para desenvolvedores.**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.8.0--alpha-orange)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.9.0--alpha-orange)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
 ![Arquitetura](https://img.shields.io/badge/arquitetura-x86__64-lightgrey)
 ![Stack](https://img.shields.io/badge/stack-Python%203%20%2B%20GTK%203%20%2B%20Openbox-5a4a7f)
@@ -119,10 +119,11 @@ sudo dd if=lunoos.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 ## 🗺️ Histórico de Versões / Changelog
 
-> Versão atual: **v0.8.0-alpha**
+> Versão atual: **v0.9.0-alpha**
 
 | Versão | Data | O que entrou |
 |--------|------|-------------|
+| **v0.9.0-alpha** | 2026-12-22 | Animações com picom e controle no Luno Settings, ZRAM (zstd), ajustes de boot e sysctl, ZRAM e "Otimizar Memória" no Luno Tasks. |
 | **v0.8.0-alpha** | 2026-12-22 | Docs & CI: README completo, regras permanentes (`.cursorrules`, `.kilocode/rules/lunoos.md`), wiki em `docs/`, Release `latest` direta no workflow, squashfs zstd alta taxa. |
 | **v0.7.0-alpha** | 2026-12-22 | Luno Tasks (desempenho + processos), Settings com 5 abas (Tela/Energia, Rede/Bluetooth), atalho `Ctrl+Shift+Esc`, dock com indicadores. |
 | **v0.6.0-alpha** | 2026-12-22 | Polish visual: dock flutuante, busca no Menu, controles rápidos com sliders, CSS GTK global (`luno_comum.py`). |
