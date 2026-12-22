@@ -17,5 +17,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: meu-os-iso
-          path: meu-os/meu-os.iso
+          path: meu-os/lunoos.iso
           if-no-files-found: error
