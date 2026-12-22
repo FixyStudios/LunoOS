@@ -263,7 +263,7 @@ class Shell(Gtk.Window):
             return f"{estado_rede()}   ·   {estado_som()}"
         def aplicar(txt):
             self.status.set_text(txt)
-            return True
+            return False
         self._fundo(trabalho, aplicar)
         return True
 
@@ -282,7 +282,7 @@ class Shell(Gtk.Window):
                 else:
                     ctx.remove_class("ativo")
             self.badge.set_text(txt)
-            return True
+            return False
         self._fundo(trabalho, aplicar)
         return True
 

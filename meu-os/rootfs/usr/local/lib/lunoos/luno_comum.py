@@ -41,7 +41,7 @@ switch slider { background: #4a4079; border-radius: 14px; min-width: 44px; min-h
 switch slider:checked { background: #f2b134; }
 switch trough { background: #241f3d; border-radius: 14px; min-height: 24px; }
 
-scrollbar { background: #1b1730; width: 10px; border-radius: 5px; }
+scrollbar { background: #1b1730; min-width: 10px; border-radius: 5px; }
 scrollbar slider { background: #4a4079; border-radius: 5px; min-width: 10px; }
 scrollbar slider:hover { background: #f2b134; }
 
