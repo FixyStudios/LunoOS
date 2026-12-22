@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import os, shutil, sys, time, urllib.parse
+import os, re, shutil, subprocess, sys, tarfile, time, urllib.parse, zipfile
 sys.path.insert(0, "/usr/local/lib/lunoos")
 from luno_comum import *
 from gi.repository import GdkPixbuf, Gio
@@ -7,6 +7,150 @@ from gi.repository import GdkPixbuf, Gio
 CASA = os.path.expanduser("~")
 TRASH = os.path.join(CASA, ".local/share/Trash")
 LIXO, INFO = TRASH + "/files", TRASH + "/info"
+
+EXT_IMAGENS = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".bmp", ".ico", ".tif", ".tiff", ".avif"}
+EXT_AUDIO = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".opus", ".aac"}
+EXT_VIDEO = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"}
+EXT_TEXTO = {
+    ".txt", ".md", ".markdown", ".py", ".pyw", ".c", ".h", ".cpp", ".cc", ".cxx",
+    ".hpp", ".hh", ".hxx", ".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".json",
+    ".jsonc", ".sh", ".bash", ".zsh", ".fish", ".yml", ".yaml", ".toml", ".ini",
+    ".cfg", ".conf", ".xml", ".sql", ".csv", ".log", ".rs", ".go", ".java", ".kt",
+    ".lua", ".rb", ".php", ".pl", ".dockerfile", ".desktop", ".service", ".env",
+}
+NOMES_TEXTO = {"makefile", "dockerfile", "cmakelists.txt", "readme", "license",
+               ".bashrc", ".profile", ".xinitrc"}
+MIMES_TEXTO = {
+    "application/json", "application/javascript", "application/x-javascript",
+    "application/x-shellscript", "application/xml", "application/yaml",
+    "application/x-yaml", "application/toml",
+}
+
+
+def eh_compactado(p):
+    if os.path.isdir(p):
+        return False
+    return p.lower().endswith((".zip", ".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar"))
+
+
+def categoria_arquivo(p):
+    """Classifica para abertura: pasta, compactado, imagem, midia, texto ou outro."""
+    if os.path.isdir(p):
+        return "pasta"
+    nome = os.path.basename(p).lower()
+    ext = os.path.splitext(nome)[1]
+    if eh_compactado(p):
+        return "compactado"
+    if ext in EXT_IMAGENS:
+        return "imagem"
+    if ext in EXT_AUDIO or ext in EXT_VIDEO:
+        return "midia"
+    tipo = Gio.content_type_guess(p, None)[0] or ""
+    if tipo.startswith("image/"):
+        return "imagem"
+    if tipo.startswith(("audio/", "video/")):
+        return "midia"
+    if ext in EXT_TEXTO or nome in NOMES_TEXTO or tipo in MIMES_TEXTO or tipo.startswith("text/"):
+        return "texto"
+    try:
+        if os.path.getsize(p) == 0:
+            return "texto"
+    except OSError:
+        pass
+    if Gio.content_type_is_a(tipo, "text/plain"):
+        return "texto"
+    return "outro"
+
+
+def _caminho_seguro(destino, nome):
+    """Resolve o alvo dentro de destino bloqueando Zip/Tar Slip (../, absolutos, drives)."""
+    limpo = nome.replace("\\", "/").lstrip("/")
+    limpo = re.sub(r"^[A-Za-z]:", "", limpo).lstrip("/")
+    base = os.path.realpath(destino)
+    alvo = os.path.realpath(os.path.join(base, limpo))
+    if alvo != base and os.path.commonpath((base, alvo)) != base:
+        raise ValueError(f"Caminho inseguro no arquivo compactado: {nome!r}")
+    return alvo
+
+
+def extrair_compactado(origem, destino):
+    """Extrai .zip/.tar.gz/.tar.xz de forma segura e devolve o nº de arquivos."""
+    os.makedirs(destino, exist_ok=True)
+    escritos = 0
+    if origem.lower().endswith(".zip"):
+        with zipfile.ZipFile(origem, "r") as zf:
+            for info in zf.infolist():
+                if not info.filename or info.filename in (".", "/"):
+                    continue
+                # Ignora symlinks/dispositivos: nunca segue links para fora do destino.
+                tipo_entrada = (info.external_attr >> 16) & 0o170000
+                if tipo_entrada not in (0, 0o100000, 0o040000):
+                    continue
+                alvo = _caminho_seguro(destino, info.filename)
+                if info.is_dir() or info.filename.endswith(("/", "\\")):
+                    os.makedirs(alvo, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(alvo), exist_ok=True)
+                with zf.open(info, "r") as src, open(alvo, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                modo = (info.external_attr >> 16) & 0o777
+                if modo:
+                    try:
+                        os.chmod(alvo, modo)
+                    except OSError:
+                        pass
+                escritos += 1
+        return escritos
+    if origem.lower().endswith((".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar")):
+        with tarfile.open(origem, "r:*") as tf:
+            for m in tf:
+                # Apenas diretórios e arquivos regulares: sem symlinks/hardlinks/devices.
+                if m.isdir():
+                    os.makedirs(_caminho_seguro(destino, m.name), exist_ok=True)
+                    continue
+                if not m.isfile():
+                    continue
+                alvo = _caminho_seguro(destino, m.name)
+                src = tf.extractfile(m)
+                if src is None:
+                    continue
+                os.makedirs(os.path.dirname(alvo), exist_ok=True)
+                with src, open(alvo, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                try:
+                    os.chmod(alvo, (m.mode & 0o777) or 0o644)
+                except OSError:
+                    pass
+                escritos += 1
+        return escritos
+    raise ValueError("Formato não suportado. Use .zip, .tar.gz ou .tar.xz.")
+
+
+def compactar_em_zip(origens, destino_zip):
+    """Compacta arquivos/pastas em .zip preservando a árvore relativa."""
+    destino_real = os.path.abspath(destino_zip)
+    arquivos = 0
+    with zipfile.ZipFile(destino_real, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for origem in origens:
+            origem = os.path.abspath(origem)
+            base_nome = os.path.basename(origem.rstrip(os.sep))
+            if os.path.isdir(origem):
+                zf.write(origem, base_nome + "/")
+                for raiz, subpastas, nomes in os.walk(origem, followlinks=False):
+                    rel = os.path.relpath(raiz, origem)
+                    arc_base = base_nome if rel == "." else os.path.join(base_nome, rel)
+                    if not subpastas and not nomes:
+                        zf.write(raiz, arc_base.replace(os.sep, "/") + "/")
+                    for n in sorted(nomes):
+                        full = os.path.join(raiz, n)
+                        if os.path.abspath(full) == destino_real:
+                            continue
+                        zf.write(full, os.path.join(arc_base, n).replace(os.sep, "/"))
+                        arquivos += 1
+            else:
+                zf.write(origem, base_nome)
+                arquivos += 1
+    return arquivos
 LUGARES = [
     ("/home", "/home", "user-home"),
     ("Documentos", os.path.join(CASA, "Documentos"), "folder-documents"),
@@ -53,6 +197,8 @@ class Arquivos(Gtk.Window):
         # ícone, nome, tamanho, modificado, caminho
         self.dados = Gtk.ListStore(str, str, str, str, str)
         self.lista = Gtk.TreeView(model=self.dados)
+        self.lista.set_rubber_banding(True)
+        self.lista.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
         col = Gtk.TreeViewColumn("Nome")
         ic, tx = Gtk.CellRendererPixbuf(), Gtk.CellRendererText()
         col.pack_start(ic, False)
@@ -65,9 +211,24 @@ class Arquivos(Gtk.Window):
             self.lista.append_column(Gtk.TreeViewColumn(t, Gtk.CellRendererText(), text=i))
         self.lista.connect("row-activated", lambda _, p, c: self.abrir(self.dados[p][4]))
         self.lista.connect("key-press-event", self.tecla)
+        self.lista.connect("button-press-event", self.botao_press)
         rol = Gtk.ScrolledWindow()
         rol.add(self.lista)
         v.pack_start(rol, True, True, 0)
+        self.status = Gtk.Label(label="", xalign=0)
+        self.status.get_style_context().add_class("luno-status")
+        v.pack_start(self.status, False, False, 0)
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+.luno-status { color: #b9b2d6; font-size: 12px; }
+menu { background-color: #2a2447; border: 1px solid #4a4079; padding: 4px; }
+menu menuitem { color: #edeaf6; padding: 6px 16px; border-radius: 6px; background: transparent; }
+menu menuitem:hover { background-color: #4a4079; color: #f2b134; }
+menu menuitem:insensitive { color: #7d759e; }
+menu separator { background-color: #4a4079; }
+""")
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
         self.show_all()
         self.ir(CASA)
 
@@ -98,16 +259,144 @@ class Arquivos(Gtk.Window):
                 s = e.stat(follow_symlinks=False)
             except OSError:
                 continue
-            self.dados.append(["folder" if e.is_dir() else "text-x-generic", e.name,
+            ext = os.path.splitext(e.name)[1].lower()
+            if e.is_dir():
+                icone = "folder"
+            elif ext in EXT_IMAGENS:
+                icone = "image-x-generic"
+            elif ext in EXT_VIDEO:
+                icone = "video-x-generic"
+            elif ext in EXT_AUDIO:
+                icone = "audio-x-generic"
+            elif eh_compactado(e.path):
+                icone = "package-x-generic"
+            else:
+                icone = "text-x-generic"
+            self.dados.append([icone, e.name,
                 "" if e.is_dir() else GLib.format_size(s.st_size),
                 time.strftime("%d/%m/%Y %H:%M", time.localtime(s.st_mtime)), e.path])
         self.barra.set_text(self.pasta)
         self.b_restaurar.set_sensitive(self.pasta == LIXO)
         return True
 
+    def selecionados(self):
+        modelo, linhas = self.lista.get_selection().get_selected_rows()
+        return [modelo[linha][4] for linha in linhas]
+
     def selecionado(self):
-        modelo, it = self.lista.get_selection().get_selected()
-        return modelo[it][4] if it else None
+        sel = self.selecionados()
+        return sel[0] if sel else None
+
+    def botao_press(self, _, evento):
+        if evento.button != 3:
+            return False
+        info = self.lista.get_path_at_pos(int(evento.x), int(evento.y))
+        if info is not None:
+            caminho_it = info[0]
+            sel = self.lista.get_selection()
+            if not sel.path_is_selected(caminho_it):
+                sel.unselect_all()
+                sel.select_path(caminho_it)
+        self.menu_contexto().popup_at_pointer(evento)
+        return True
+
+    def menu_contexto(self):
+        alvos = self.selecionados()
+        compactados = [p for p in alvos if eh_compactado(p)]
+        fora_lixo = self.pasta != LIXO
+        menu = Gtk.Menu()
+
+        def item(texto, fn, sensivel=True):
+            it = Gtk.MenuItem(label=texto)
+            it.set_sensitive(sensivel)
+            it.connect("activate", lambda _, f=fn: f())
+            menu.append(it)
+            return it
+
+        item("Abrir", lambda: [self.abrir(p) for p in alvos], bool(alvos))
+        menu.append(Gtk.SeparatorMenuItem())
+        item("Extrair aqui", lambda: self.extrair_arquivos(compactados),
+             bool(compactados) and fora_lixo)
+        item("Compactar em .zip", lambda: self.compactar_selecao(alvos),
+             bool(alvos) and fora_lixo)
+        menu.append(Gtk.SeparatorMenuItem())
+        item("Renomear", self.renomear, len(alvos) == 1 and fora_lixo)
+        item("Excluir", self.excluir, bool(alvos) and all(
+            p not in [c for _, c, _ in LUGARES] for p in alvos))
+        menu.connect("selection-done",
+                     lambda m: GLib.idle_add(lambda: (m.destroy(), False)[1]))
+        menu.show_all()
+        return menu
+
+    def _tarefa_em_fundo(self, rotulo, trabalho, texto_ok):
+        self.status.set_text(rotulo)
+
+        def seguro():
+            try:
+                return True, trabalho()
+            except Exception as erro:  # BadZipFile, TarError, OSError, ValueError...
+                return False, str(erro)
+
+        def concluido(res):
+            sucesso, valor = res
+            if sucesso:
+                self.status.set_text(texto_ok(valor) if callable(texto_ok) else texto_ok)
+                self.listar()
+            else:
+                self.status.set_text("Não foi possível concluir a operação.")
+                aviso(self, f"Erro ao manipular arquivo compactado:\n{valor}")
+            return False
+
+        em_fundo(seguro, concluido)
+
+    def extrair_arquivos(self, arquivos):
+        arqs = [p for p in arquivos if eh_compactado(p)]
+        if not arqs:
+            return False
+        destino = self.pasta
+
+        def trabalho():
+            total = 0
+            for arq in arqs:
+                total += extrair_compactado(arq, destino)
+            return total
+
+        self._tarefa_em_fundo(
+            f"Extraindo {len(arqs)} arquivo(s) compactado(s)…", trabalho,
+            lambda n: f"Extração concluída ({n} arquivo(s) extraído(s)).")
+        return True
+
+    def compactar_selecao(self, alvos):
+        origens = [p for p in alvos if os.path.lexists(p)]
+        if not origens or self.pasta == LIXO:
+            return False
+        if len(origens) == 1:
+            base = os.path.basename(origens[0])
+            if not os.path.isdir(origens[0]):
+                base = os.path.splitext(base)[0]
+        else:
+            base = os.path.basename(self.pasta.rstrip(os.sep)) or "arquivos"
+        sugestao = (base or "arquivo") + ".zip"
+        candidato, i = sugestao, 1
+        while os.path.lexists(os.path.join(self.pasta, candidato)):
+            i += 1
+            candidato = f"{sugestao[:-4]} ({i}).zip"
+        nome = perguntar(self, "Nome do arquivo .zip", candidato)
+        if not nome or not nome.strip():
+            return False
+        nome = nome.strip()
+        if not nome.lower().endswith(".zip"):
+            nome += ".zip"
+        alvo = os.path.join(self.pasta, nome)
+        if nome in (".", "..") or "/" in nome or "\\" in nome or os.path.lexists(alvo):
+            aviso(self, "Nome inválido ou arquivo .zip já existente.")
+            return False
+
+        self._tarefa_em_fundo(
+            f"Compactando em {nome}…",
+            lambda: compactar_em_zip(origens, alvo),
+            lambda n: f"Compactado em {nome} ({n} arquivo(s)).")
+        return True
 
     def tentar(self, funcao):
         try:
@@ -139,59 +428,82 @@ class Arquivos(Gtk.Window):
                 self.tentar(lambda: os.rename(origem, alvo))
 
     def excluir(self):
-        p = self.selecionado()
-        if not p or p in [c for _, c, _ in LUGARES]:
+        alvos = [p for p in self.selecionados() if p not in [c for _, c, _ in LUGARES]]
+        if not alvos:
             return
-        nome = os.path.basename(p)
-        definitivo = p.startswith(TRASH)
+        definitivo = alvos[0].startswith(TRASH)
         pergunta = "Excluir definitivamente" if definitivo else "Mover para a Lixeira"
-        if not aviso(self, f"{pergunta}: {nome}?", True):
+        rotulo = (f"{pergunta}: {os.path.basename(alvos[0])}?" if len(alvos) == 1
+                  else f"{pergunta}: {len(alvos)} itens?")
+        if not aviso(self, rotulo, True):
             return
         def fazer():
-            if definitivo:
-                shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
-                if os.path.dirname(p) == LIXO and os.path.exists(f"{INFO}/{nome}.trashinfo"):
-                    os.remove(f"{INFO}/{nome}.trashinfo")
-                return
-            final, n = nome, 1
-            while os.path.lexists(f"{LIXO}/{final}") or os.path.exists(f"{INFO}/{final}.trashinfo"):
-                n += 1
-                final = f"{nome}.{n}"
-            with open(f"{INFO}/{final}.trashinfo", "w") as f:
-                f.write(f"[Trash Info]\nPath={urllib.parse.quote(p)}\n"
-                        f"DeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
-            shutil.move(p, f"{LIXO}/{final}")
+            for p in alvos:
+                nome = os.path.basename(p)
+                if p.startswith(TRASH):
+                    shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+                    if os.path.dirname(p) == LIXO and os.path.exists(f"{INFO}/{nome}.trashinfo"):
+                        os.remove(f"{INFO}/{nome}.trashinfo")
+                    continue
+                final, n = nome, 1
+                while os.path.lexists(f"{LIXO}/{final}") or os.path.exists(f"{INFO}/{final}.trashinfo"):
+                    n += 1
+                    final = f"{nome}.{n}"
+                with open(f"{INFO}/{final}.trashinfo", "w") as f:
+                    f.write(f"[Trash Info]\nPath={urllib.parse.quote(p)}\n"
+                            f"DeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
+                shutil.move(p, f"{LIXO}/{final}")
         self.tentar(fazer)
 
     def restaurar(self):
-        p = self.selecionado()
-        if not p or os.path.dirname(p) != LIXO:
+        alvos = [p for p in self.selecionados() if os.path.dirname(p) == LIXO]
+        if not alvos:
             return
         def fazer():
-            info = f"{INFO}/{os.path.basename(p)}.trashinfo"
-            with open(info) as f:
-                antigo = next(urllib.parse.unquote(l[5:].strip()) for l in f if l.startswith("Path="))
-            if os.path.lexists(antigo):
-                raise OSError("Já existe um item no local original.")
-            shutil.move(p, antigo)
-            os.remove(info)
+            for p in alvos:
+                info = f"{INFO}/{os.path.basename(p)}.trashinfo"
+                with open(info) as f:
+                    antigo = next(urllib.parse.unquote(l[5:].strip()) for l in f if l.startswith("Path="))
+                if os.path.lexists(antigo):
+                    raise OSError(f"Já existe um item no local original: {os.path.basename(antigo)}")
+                shutil.move(p, antigo)
+                os.remove(info)
         self.tentar(fazer)
 
     def abrir(self, p):
-        if os.path.isdir(p):
-            return self.ir(p)
-        tipo = Gio.content_type_guess(p, None)[0]
+        cat = categoria_arquivo(p)
+        if cat == "pasta":
+            self.ir(p)
+            return True
+        if cat == "texto":
+            return self.lancar_app("luno-edit", [p])
+        if cat in ("imagem", "midia"):
+            return self.lancar_app("luno-media", [p])
+        if cat == "compactado":
+            if aviso(self, f"Extrair {os.path.basename(p)} aqui?", True):
+                self.extrair_arquivos([p])
+                return True
+            return False
         try:
-            if tipo.startswith("image/"):
-                j = Gtk.Window(title=os.path.basename(p))
-                j.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(p, 960, 640)))
-                j.show_all()
-            elif Gio.content_type_is_a(tipo, "text/plain") or os.path.getsize(p) == 0:
-                Gio.Subprocess.new(["luno-terminal", "-e", "nano", "--", p], 0)
-            else:
-                Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(p).get_uri(), None)
+            Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(p).get_uri(), None)
+            return True
         except (OSError, GLib.Error) as erro:
             aviso(self, f"Não há aplicativo para abrir este arquivo.\n{erro}")
+            return False
+
+    def lancar_app(self, cmd, caminhos):
+        exe = shutil.which(cmd) or os.path.join("/usr/local/bin", cmd)
+        if not os.path.exists(exe):
+            aviso(self, f"Aplicativo {cmd} não foi encontrado no sistema.")
+            return False
+        try:
+            proc = subprocess.Popen([exe] + list(caminhos), start_new_session=True,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as erro:
+            aviso(self, f"Não foi possível abrir {cmd}:\n{erro}")
+            return False
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, lambda *_: None)
+        return True
 
 estilo("luno-files")
 Arquivos().connect("destroy", Gtk.main_quit)

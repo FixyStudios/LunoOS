@@ -30,7 +30,9 @@ Guia para quem quer entender, desenvolver ou contribuir com o **LunoOS**.
 - **Luno Terminal** (`luno-terminal`): VTE com abas, Ctrl+Shift+T/W/C/V.
 - **Luno Tasks** (`luno-tasks`): desempenho (CPU/RAM/Disco a cada 1,5 s) e processos
   (busca, ordenação, finalizar com SIGTERM/SIGKILL e confirmação para críticos).
-- **Luno Code** (em desenvolvimento): editor de código leve.
+- **Luno Edit** (`luno-edit`): GtkSourceView com abas, destaque de sintaxe, busca/substituição (`Ctrl+F`).
+- **Luno Media** (`luno-media`): imagens (GdkPixbuf/Cairo) e áudio/vídeo (GStreamer `playbin`).
+- **Luno Code** (em desenvolvimento): IDE leve futura.
 - **Modo Dev:** o shell/ponteiro leem `~/.config/luno/*.json` (aparencia, ponteiro);
   alterações são aplicadas na hora pelo `luno-ponteiro` (watch de mtime).
 

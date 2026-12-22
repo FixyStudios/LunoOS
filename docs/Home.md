@@ -36,7 +36,7 @@ dev nativas).
 
 - **Shell** (`meu-shell`): dock flutuante, relógio, status de rede/som, papel de parede.
 - **Ponteiro** (`luno-ponteiro`): anel de localização, Hot Corners, Menu Iniciar, Controles Rápidos.
-- **Apps nativos**: Files, Terminal, Settings, Tasks (e próximos: Edit, Media, Code, Browser, Store).
+- **Apps nativos**: Files, Edit, Media, Terminal, Settings, Tasks (e próximos: Code, Browser, Store).
 - **Lib compartilhada** (`luno_comum.py`): CSS GTK 3 + helpers.
 
 ---

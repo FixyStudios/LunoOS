@@ -4,7 +4,7 @@
 
 **Distribuição Linux customizada, leve e moderna — feita para leigos e para desenvolvedores.**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.9.0--alpha-orange)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.10.0--alpha-orange)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
 ![Arquitetura](https://img.shields.io/badge/arquitetura-x86__64-lightgrey)
 ![Stack](https://img.shields.io/badge/stack-Python%203%20%2B%20GTK%203%20%2B%20Openbox-5a4a7f)
@@ -35,13 +35,13 @@ Nada de Electron, nada de Node.js. **Python 3 + GTK 3 + Openbox**, enxuto e prev
 
 | Aplicativo | Descrição | Status |
 |-----------|-----------|--------|
-| **Luno Files** | Gerenciador de arquivos com lixeira, renomear, mover e restaurar. | ✅ Pronto |
+| **Luno Files** | Gerenciador de arquivos com lixeira, renomear, restaurar, abertura nativa e extrair/compactar (.zip, .tar.gz, .tar.xz). | ✅ Pronto |
 | **Luno Terminal** | Terminal embutido (VTE) com abas, copiar/colar e atalhos. | ✅ Pronto |
 | **Luno Settings** | Painel de configurações: aparência/ponteiro, tela & energia, rede & Bluetooth, som e sobre. | ✅ Pronto |
 | **Luno Tasks** | Gerenciador de tarefas: desempenho em tempo real (CPU/RAM/Disco) e lista de processos com finalização. | ✅ Pronto |
-| **Luno Spotlight** | Busca global de aplicativos e ações (barra de busca com foco automático no Menu Iniciar). | ✅ Pronto (via Menu) |
-| **Luno Edit** | Editor de texto leve para arquivos rápidos. | 🚧 Em desenvolvimento |
-| **Luno Media** | Player de mídia (áudio/vídeo) integrado ao som do sistema. | 🚧 Em desenvolvimento |
+| **Luno Spotlight** | Busca global de aplicativos e ações com indexação instantânea no Menu Iniciar. | ✅ Pronto (via Menu) |
+| **Luno Edit** | Editor de texto e código (GtkSourceView) com abas, destaque de sintaxe, busca/substituição e tema escuro. | ✅ Pronto |
+| **Luno Media** | Visualizador de imagens (zoom, rotação, papel de parede) e player de áudio/vídeo com GStreamer. | ✅ Pronto |
 | **Luno Code** | Editor de código / IDE leve para desenvolvimento. | 🚧 Em desenvolvimento |
 | **Luno Browser** | Navegador web leve. | 🔜 Previsto (etapa futura) |
 | **Luno Store** | Loja de aplicativos e pacotes do LunoOS. | 🔜 Previsto (etapa futura) |
@@ -81,6 +81,26 @@ Nada de Electron, nada de Node.js. **Python 3 + GTK 3 + Openbox**, enxuto e prev
 > Os atalhos `Super+Enter`, `Super+E` e `Ctrl+Shift+Esc` estão registrados no Openbox
 > (`rc.xml`). Os de tiling podem ser adicionados conforme a etapa avança.
 
+### Luno Edit
+
+| Atalho | Ação |
+|--------|------|
+| `Ctrl + T` / `Ctrl + N` | Nova aba |
+| `Ctrl + W` | Fechar aba (pergunta para salvar se modificada) |
+| `Ctrl + O` | Abrir arquivo(s) em abas |
+| `Ctrl + S` | Salvar |
+| `Ctrl + Shift + S` | Salvar como |
+| `Ctrl + F` / `Ctrl + H` | Buscar / Substituir (`Esc` fecha a barra) |
+
+### Luno Media
+
+| Atalho | Ação |
+|--------|------|
+| `Espaço` | Reproduzir / pausar (modo áudio/vídeo) |
+| `←` / `→` | Navegar imagens da pasta (ou avançar/voltar 10 s na mídia) |
+| `+` / `-` | Zoom da imagem (`0` ajusta à tela) |
+| `R` | Girar imagem 90° |
+
 ---
 
 ## ⬇️ Como Baixar e Testar
@@ -119,10 +139,11 @@ sudo dd if=lunoos.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 ## 🗺️ Histórico de Versões / Changelog
 
-> Versão atual: **v0.9.0-alpha**
+> Versão atual: **v0.10.0-alpha**
 
 | Versão | Data | O que entrou |
 |--------|------|-------------|
+| **v0.10.0-alpha** | 2026-12-22 | Etapa 7: Luno Edit (`luno-edit`, GtkSourceView, abas, sintaxe, busca/substituição), Luno Media (`luno-media`, imagens/GIF/WebP/SVG + áudio/vídeo GStreamer + papel de parede em `aparencia.json`), Luno Files com associação a Edit/Media e menu de contexto Extrair aqui / Compactar em .zip, `luno-edit.desktop`, `luno-media.desktop`, `mimeapps.list`, Luno Edit/Media no Menu e Spotlight instantâneo (`luno-ponteiro`), pacotes GtkSourceView/GStreamer/WebP em `packages.list` e `chmod 755` no `build.sh`. |
 | **v0.9.0-alpha** | 2026-12-22 | Animações com picom e controle no Luno Settings, ZRAM (zstd), ajustes de boot e sysctl, ZRAM e "Otimizar Memória" no Luno Tasks. |
 | **v0.8.0-alpha** | 2026-12-22 | Docs & CI: README completo, regras permanentes (`.cursorrules`, `.kilocode/rules/lunoos.md`), wiki em `docs/`, Release `latest` direta no workflow, squashfs zstd alta taxa. |
 | **v0.7.0-alpha** | 2026-12-22 | Luno Tasks (desempenho + processos), Settings com 5 abas (Tela/Energia, Rede/Bluetooth), atalho `Ctrl+Shift+Esc`, dock com indicadores. |

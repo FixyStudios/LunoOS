@@ -80,6 +80,17 @@ librsvg2-common
 shared-mime-info
 libgdk-pixbuf-2.0-0
 
+# Editores, mídia e visualização (Luno Edit, Luno Media, suporte WebP/GTKSource)
+gir1.2-gtksource-4
+gir1.2-gstreamer-1.0
+gir1.2-gst-plugins-base-1.0
+gstreamer1.0-plugins-base
+gstreamer1.0-plugins-good
+gstreamer1.0-plugins-bad
+gstreamer1.0-libav
+gstreamer1.0-x
+webp-pixbuf-loader
+
 # Efeitos visuais e desempenho
 picom
 zram-tools

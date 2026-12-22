@@ -26,6 +26,7 @@ A dock flutuante aparece na parte inferior da tela com os atalhos dos apps:
 Em **Ajustes → Aparência & Ponteiro**:
 
 - Escolha um **degradê** (Noite, Aurora, Oceano, Brasa, Nevoa) ou uma **imagem**.
+- Ou abra uma imagem no **Luno Media** e clique em **Definir como Papel de Parede**.
 - Ajuste o **tamanho do cursor** (24/32/48) e a **cor do anel** de localização.
 - Ative/desative os **cantos ativos**.
 
@@ -52,7 +53,13 @@ Em **Ajustes → Tela & Energia**:
 
 ## 📂 Apps diários
 
-- **Luno Files** (`Super+E`): gerenciar arquivos, lixeira e restaurar.
+- **Luno Files** (`Super+E`): gerenciar arquivos, lixeira e restaurar. Duplo clique abre
+  textos/código no **Luno Edit** e imagens/músicas/vídeos no **Luno Media**. Com o botão
+  direito: **Extrair aqui** (`.zip`, `.tar.gz`, `.tar.xz`) e **Compactar em .zip**.
+- **Luno Edit**: editor com abas (`Ctrl+T`), salvar (`Ctrl+S`), salvar como (`Ctrl+Shift+S`),
+  busca/substituição (`Ctrl+F`), numeração de linhas e cores de sintaxe.
+- **Luno Media**: abre fotos (`+`, `-`, **Ajustar à tela**, **Girar 90°**, setas `←`/`→` e
+  papel de parede em 1 clique) e toca MP3/WAV/OGG/MP4/MKV/WebM (`Espaço` play/pause).
 - **Luno Terminal** (`Super+Enter`): terminal com abas (para quando quiser o terminal).
 - **Luno Settings** (`Ajustes`): painel completo de configuração.
 - **Luno Tasks** (`Ctrl+Shift+Esc`): desempenho e processos em tempo real.

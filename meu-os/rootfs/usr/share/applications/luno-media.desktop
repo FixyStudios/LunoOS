@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Luno Media
+Comment=Visualizador de imagens e player multimídia do LunoOS
+Exec=luno-media %F
+Icon=multimedia-player
+Terminal=false
+Categories=AudioVideo;Player;
+MimeType=image/png;image/jpeg;image/webp;image/svg+xml;image/gif;image/bmp;audio/mpeg;audio/x-wav;audio/wav;audio/ogg;audio/flac;audio/x-flac;audio/mp4;video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;
+Keywords=midia;mídia;imagem;foto;musica;música;video;vídeo;player;
+StartupNotify=false

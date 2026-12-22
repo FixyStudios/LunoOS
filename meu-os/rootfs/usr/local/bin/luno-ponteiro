@@ -9,6 +9,7 @@ import signal as _signal
 import subprocess
 import sys
 import time
+import unicodedata
 
 import cairo
 import gi
@@ -27,10 +28,27 @@ PADRAO = {"tamanho": 24, "cor": "#f2b134", "ctrl": True, "agitar": True,
           "cantos": True}
 APPS_LUNO = (
     ("Luno Files", ("luno-files",), "system-file-manager"),
+    ("Luno Edit", ("luno-edit",), "accessories-text-editor"),
+    ("Luno Media", ("luno-media",), "multimedia-player"),
     ("Luno Terminal", ("luno-terminal",), "utilities-terminal"),
     ("Luno Settings", ("luno-settings",), "preferences-system"),
     ("Luno Tasks", ("luno-tasks",), "applications-task-manager"),
 )
+APPS_CONTROLES = tuple(a for a in APPS_LUNO if a[1][0] in
+                       ("luno-files", "luno-terminal", "luno-settings", "luno-tasks"))
+PALAVRAS_SPOTLIGHT = {
+    "luno-files": "arquivos pastas explorador gerenciador lixeira compactar extrair",
+    "luno-edit": "editor texto codigo código notas programação programacao python c html css javascript json bash markdown",
+    "luno-media": "midia mídia fotos imagem imagens musica música audio áudio video vídeo player visualizador",
+    "luno-terminal": "terminal console shell bash linha comando",
+    "luno-settings": "configuracoes configurações ajustes aparencia aparência animações rede wifi som tela",
+    "luno-tasks": "tarefas processos desempenho cpu memoria memória gerenciador",
+}
+
+def _norm(texto):
+    """Minúsculas sem acento para busca tolerante no Spotlight."""
+    return unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore") \
+        .decode("ascii").lower()
 
 CSS = b"""
 .luno { background-color: #2a2447; color: #edeaf6; font-family: Cantarell;
@@ -208,8 +226,10 @@ class Menu(Painel):
     def __init__(self):
         super().__init__("Iniciar", direita=False)
         self.subtitulo.set_text("Busque aplicativos e atalhos rápidos")
+        self.indice_spotlight = []
         busca = Gtk.Entry(placeholder_text="Buscar aplicativos…", hexpand=True)
         busca.connect("activate", self._buscar_enter)
+        busca.connect("changed", lambda *_: self.filtrar_spotlight())
         self.caixa.pack_start(busca, False, False, 0)
         self.busca = busca
 
@@ -235,15 +255,25 @@ class Menu(Painel):
         b.get_style_context().add_class("confirmar")
 
     def _buscar_enter(self, e):
-        termo = e.get_text().strip().lower()
+        termo = e.get_text().strip()
         if not termo:
-            self.atualizar()
+            self.filtrar_spotlight()
             return
-        for filho in self.apps.get_children():
-            filho.hide()
-            label = filho.get_label() if isinstance(filho, Gtk.Button) else ""
-            if termo in label.lower():
-                filho.show()
+        matches = self.filtrar_spotlight()
+        if matches:
+            # Comportamento de Spotlight: Enter abre o primeiro resultado.
+            matches[0][2]()
+
+    def filtrar_spotlight(self):
+        termo = _norm(self.busca.get_text().strip())
+        partes = termo.split()
+        matches = []
+        for linha, termos, acao in self.indice_spotlight:
+            visivel = all(p in termos for p in partes) if partes else True
+            linha.set_visible(visivel)
+            if visivel:
+                matches.append((linha, termos, acao))
+        return matches
 
     def atualizar(self):
         for b, texto in self.confirmaveis:
@@ -251,28 +281,30 @@ class Menu(Painel):
             b.get_style_context().remove_class("confirmar")
         for filho in list(self.apps.get_children()):
             filho.destroy()
+        self.indice_spotlight = []
         proprios = {cmd[0] for _, cmd, _ in APPS_LUNO}
         instalados = sorted(
             (a for a in Gio.AppInfo.get_all()
              if a.should_show() and os.path.basename(a.get_executable() or "") not in proprios),
             key=lambda a: a.get_display_name().lower())
         for nome, cmd, icone in APPS_LUNO:
-            self._card_app(nome, icone, lambda _, c=cmd: self.rodar(*c))
+            self._card_app(nome, icone, lambda _, c=cmd: self.rodar(*c),
+                           termos=PALAVRAS_SPOTLIGHT.get(cmd[0], ""))
         for app in instalados:
-            icone = None
             gicon = app.get_icon()
-            if gicon:
-                img = Gtk.Image.new_from_gicon(gicon, Gtk.IconSize.MENU)
-            else:
-                img = None
+            img = (Gtk.Image.new_from_gicon(gicon, Gtk.IconSize.MENU)
+                   if gicon else None)
+            kw = list(app.get_keywords() or []) if hasattr(app, "get_keywords") else []
+            termos = f"{app.get_description() or ''} {' '.join(kw)}"
             self._card_app(app.get_display_name(), None,
                            lambda _, a=app: (self.hide(), a.launch([], None)),
-                           icone_img=img)
+                           icone_img=img, termos=termos)
         self.apps.show_all()
         self.busca.set_text("")
+        self.filtrar_spotlight()
         self.busca.grab_focus()
 
-    def _card_app(self, nome, icone, acao, icone_img=None):
+    def _card_app(self, nome, icone, acao, icone_img=None, termos=""):
         linha = Gtk.Box(spacing=14, margin_top=4, margin_bottom=4)
         if icone_img is not None:
             img = icone_img
@@ -285,6 +317,8 @@ class Menu(Painel):
         b.get_style_context().add_class("plano")
         linha.pack_start(b, True, True, 0)
         self.apps.pack_start(linha, False, False, 0)
+        self.indice_spotlight.append((linha, _norm(f"{nome} {termos}"),
+                                      lambda f=acao: f(None)))
 
     def rodar(self, *cmd):
         self.hide()
@@ -325,7 +359,7 @@ class Controles(Painel):
             linha.pack_end(chavinha, False, False, 0)
 
         secao(self.caixa, "Aplicativos")
-        for nome, cmd, _ in APPS_LUNO:
+        for nome, cmd, _ in APPS_CONTROLES:
             botao_ponteiro(self.caixa, nome,
                            lambda _, c=cmd: (self.hide(), abrir(*c)))
 
