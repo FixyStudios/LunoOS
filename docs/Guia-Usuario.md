@@ -7,7 +7,7 @@ usar o terminal.
 
 A dock flutuante aparece na parte inferior da tela com os atalhos dos apps:
 
-- **Arquivos**, **Terminal**, **Ajustes**, **Tarefas** — abrem o app correspondente.
+- **Arquivos**, **Navegador**, **Terminal**, **Ajustes**, **Tarefas** — abrem o app correspondente.
 - **Wi-Fi**, **Volume −/+**, **Mudo** — controles rápidos de rede e som.
 - **Reiniciar / Desligar** — o primeiro clique pede confirmação; o segundo executa.
 
@@ -53,6 +53,11 @@ Em **Ajustes → Tela & Energia**:
 
 ## 📂 Apps diários
 
+- **Luno Browser** (`Navegador` na dock): abas com `+`/`×` (`Ctrl+T`/`Ctrl+W`), botões
+  voltar/avançar/recarregar/início, barra de endereço que abre sites direto ou pesquisa no
+  DuckDuckGo, estrela `★` para favoritos (barra rápida) e downloads automáticos em
+  `~/Downloads` com barra de progresso e botões **Abrir arquivo** / **Abrir pasta**.
+  Links de outros aplicativos abrem no Luno Browser.
 - **Luno Code**: IDE com explorador, busca global, Git, terminal integrado (`Ctrl+\``),
   execução rápida (`F5`/▶) e paleta de comandos (`Ctrl+Shift+P`).
 - **Luno Files** (`Super+E`): gerenciar arquivos, lixeira e restaurar. Duplo clique abre

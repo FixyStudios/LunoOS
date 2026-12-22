@@ -21,7 +21,8 @@ Formato sugerido do commit: `Etapa N: <resumo>` ou `Fix: <resumo>`.
 ## 2. Stack obrigatória (leve, sem Electron)
 
 - **Somente Python 3 + GTK 3 + Openbox + Xorg.**
-- **NÃO usar Electron, Node.js ou frameworks pesados.** Nada de webview/Electron.
+- **NÃO usar Electron, Node.js ou frameworks pesados.** Exceção controlada: WebKit2GTK nativo
+  (`gir1.2-webkit2-4.1` / `libwebkit2gtk-4.1-0`) apenas no Luno Browser.
 - Identidade visual: base `#1b1730` / `#2a2447` / `#f2b134` (ver `luno_comum.py`).
 - Validar toda alteração Python com `python3 -m py_compile <arquivo>` antes do `git push`.
 - Se adicionar biblioteca Python/GTK, registrar o pacote Debian correspondente em
@@ -31,8 +32,8 @@ Formato sugerido do commit: `Etapa N: <resumo>` ou `Fix: <resumo>`.
 
 - `build.sh` gera `lunoos.iso` (squashfs `zstd` de alta taxa).
 - `rootfs/usr/local/bin/`: apps nativos (`meu-shell`, `luno-ponteiro`, `luno-files`,
-  `luno-terminal`, `luno-settings`, `luno-tasks`, `luno-edit`, `luno-media`, `luno-code`). Scripts
-  precisam ser executáveis (`chmod +x` / bit `100755` no git).
+  `luno-terminal`, `luno-settings`, `luno-tasks`, `luno-edit`, `luno-media`, `luno-code`,
+  `luno-browser`). Scripts precisam ser executáveis (`chmod +x` / bit `100755` no git).
 - `rootfs/usr/local/lib/lunoos/luno_comum.py`: CSS GTK 3 + helpers compartilhados.
 - `rootfs/etc/skel/.config/openbox/rc.xml`: atalhos (`Super+Enter`, `Super+E`,
   `Ctrl+Shift+Esc` → `luno-tasks`).

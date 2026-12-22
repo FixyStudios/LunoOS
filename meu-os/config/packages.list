@@ -80,13 +80,16 @@ librsvg2-common
 shared-mime-info
 libgdk-pixbuf-2.0-0
 
-# Editores, mídia, IDE e visualização (Luno Edit, Luno Media, Luno Code, WebP/GtkSource)
+# Editores, mídia, IDE, navegador e visualização (Luno Edit, Media, Code, Browser, WebP/GtkSource)
+gir1.2-webkit2-4.1
+libwebkit2gtk-4.1-0
 gir1.2-gtksource-4
 gir1.2-gstreamer-1.0
 gir1.2-gst-plugins-base-1.0
 gstreamer1.0-plugins-base
 gstreamer1.0-plugins-good
 gstreamer1.0-plugins-bad
+gstreamer1.0-plugins-ugly
 gstreamer1.0-libav
 gstreamer1.0-x
 webp-pixbuf-loader

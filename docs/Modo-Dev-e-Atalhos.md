@@ -4,7 +4,8 @@ Guia para quem quer entender, desenvolver ou contribuir com o **LunoOS**.
 
 ## 🧱 Stack
 
-- **Python 3 + GTK 3 + Openbox + Xorg.** Sem Electron/Node.
+- **Python 3 + GTK 3 + Openbox + Xorg.** Sem Electron/Node; WebKit2GTK (`gir1.2-webkit2-4.1`
+  e `libwebkit2gtk-4.1-0`) é usado apenas no navegador nativo Luno Browser.
 - Identidade visual: `#1b1730` / `#2a2447` / `#f2b134` (ver `luno_comum.py`).
 - Lib compartilhada: `meu-os/rootfs/usr/local/lib/lunoos/luno_comum.py` (CSS GTK + helpers
   `estilo`, `ler`, `gravar`, `rodar`, `em_fundo`, `aviso`, `perguntar`, `botao`, `secao`, `card`).
@@ -36,6 +37,13 @@ Guia para quem quer entender, desenvolver ou contribuir com o **LunoOS**.
   Busca Global (`Ctrl+Shift+F`), Git (branch/status/commit/push), abas com indicador `•`,
   auto-indentação e fechamento de pares, busca interna (`Ctrl+F`), terminal integrado VTE e
   Saída/Execução (`Ctrl+\``), execução rápida (`F5`/▶) e Paleta de Comandos (`Ctrl+Shift+P`).
+- **Luno Browser** (`luno-browser`, também padrão do sistema via `.desktop`/`mimeapps.list`):
+  navegador nativo em GTK 3 + WebKit2GTK 4.1 (fallback 4.0) com abas (`Ctrl+T`, `Ctrl+W`,
+  `Ctrl+Tab`), barra unificada de endereço/busca (DuckDuckGo), barra de progresso fina,
+  favoritos em `~/.config/luno/browser.json` (gravação atômica), downloads em `~/Downloads`
+  (`WebContext::download-started`, nomes únicos e barra inferior com abrir arquivo/pasta no
+  Luno Files) e abertura por argumentos CLI (`%U`). Atalhos: `Alt+←/→`, `Ctrl+R`/`F5`,
+  `Esc`, `Ctrl+L`.
 - **Modo Dev:** o shell/ponteiro leem `~/.config/luno/*.json` (aparencia, ponteiro);
   alterações são aplicadas na hora pelo `luno-ponteiro` (watch de mtime). O `luno-settings`
   também tem a aba **Modo Dev** com atalhos rápidos para Luno Code/Edit/Terminal/Files/Tasks.
@@ -50,8 +58,8 @@ meu-os/
 │   └── grub.cfg
 ├── rootfs/
 │   ├── etc/skel/.config/openbox/  # rc.xml (atalhos), autostart
-│   ├── etc/skel/.config/luno/     # aparencia.json (padrão)
-│   ├── usr/local/bin/             # apps nativos (executáveis)
+│   ├── etc/skel/.config/luno/     # aparencia.json, browser.json, ponteiro.json
+│   ├── usr/local/bin/             # apps nativos (executáveis, inclui luno-browser)
 │   ├── usr/local/lib/lunoos/      # luno_comum.py
 │   └── usr/share/applications/    # .desktop (descoberta no Menu/Dock)
 └── tools/gerar_cursores.py
@@ -71,6 +79,10 @@ Requer WSL/Linux (debootstrap, xorriso, grub, squashfs-tools). O build salva em
 ```bash
 python3 -m py_compile <script.py>
 ```
+
+Também vale validar o `.desktop`, e para o navegador vale rodar os testes GUI em Xvfb
+(`xvfb-run -a dbus-run-session -- ...`) cobrindo abas, URLs/busca, favoritos, downloads e
+`Gio.AppInfo.launch_default_for_uri("https://example.com")`.
 
 Sempre confirme:
 - imports completos (ex.: `sys` quando usar `sys.path`),

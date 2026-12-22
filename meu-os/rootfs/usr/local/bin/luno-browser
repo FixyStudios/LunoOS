@@ -1,0 +1,1163 @@
+#!/usr/bin/env python3
+"""Luno Browser — navegador web leve e nativo do LunoOS (GTK 3 + WebKit2GTK)."""
+import html as html_mod
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.parse
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+
+try:
+    gi.require_version("WebKit2", "4.1")
+except ValueError:  # Compatibilidade com sistemas que só têm WebKit2GTK 4.0
+    gi.require_version("WebKit2", "4.0")
+from gi.repository import WebKit2
+
+sys.path.insert(0, "/usr/local/lib/lunoos")
+try:
+    from luno_comum import estilo
+except ImportError:
+    sys.path.insert(0, os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib", "lunoos"))
+    from luno_comum import estilo
+
+HOME = os.path.expanduser("~")
+ARQ_BROWSER = os.path.join(HOME, ".config", "luno", "browser.json")
+DIR_DOWNLOADS = os.path.join(HOME, "Downloads")
+URL_BUSCA = "https://duckduckgo.com/?q="
+URL_INICIAL = "about:blank"
+
+ESQUEMAS_DIRETOS = ("http://", "https://", "file://", "about:", "data:")
+
+CSS_BROWSER = b"""
+.barra-abas { background-color: #2a2447; border-bottom: 1px solid #4a4079; padding: 0 6px; }
+.aba { background-color: #241f3d; border: 1px solid transparent; border-bottom: none;
+       border-radius: 8px 8px 0 0; margin: 5px 2px 0 2px; padding: 0 2px; }
+.aba.ativa { background-color: #1b1730; border-color: #4a4079;
+             box-shadow: inset 0 2px #f2b134; }
+.aba button { background: transparent; border: none; box-shadow: none; text-shadow: none;
+              transition: none; }
+.aba button.titulo-aba { min-height: 28px; padding: 4px 8px; font-size: 12px;
+                         font-weight: 600; color: #b9b2d6; }
+.aba.ativa button.titulo-aba { color: #edeaf6; }
+.aba button.fechar-aba { min-height: 22px; min-width: 22px; padding: 0 4px; margin: 0;
+                         border-radius: 6px; color: #b9b2d6; font-size: 14px;
+                         font-weight: 700; }
+.aba button.fechar-aba:hover { background-color: #4a4079; color: #edeaf6; }
+button.nova-aba { min-height: 28px; min-width: 28px; padding: 2px 8px;
+                  margin: 5px 4px 4px 4px; border-radius: 8px; font-size: 16px;
+                  font-weight: 700; }
+.barra-navegacao { background-color: #251f42; border-bottom: 1px solid #4a4079;
+                   padding: 6px 8px; }
+.barra-navegacao button { min-height: 34px; min-width: 34px; padding: 4px 8px;
+                          border-radius: 8px; font-size: 14px; font-weight: 600;
+                          background: transparent; border: 1px solid transparent; }
+.barra-navegacao button:hover { background-color: #3a3261; border-color: #4a4079; }
+.barra-navegacao button:disabled { color: #6c6490; }
+#entrada-url { font-size: 13px; padding: 7px 12px; border-radius: 18px;
+               background-color: #1b1730; }
+#entrada-url:focus { border-color: #f2b134; }
+#botao-favorito { color: #b9b2d6; font-size: 18px; padding: 2px 6px; }
+#botao-favorito.favorito-ativo { color: #f2b134; }
+.barra-favoritos { background-color: #241f3d; border-bottom: 1px solid #4a4079;
+                   padding: 4px 8px; }
+.barra-favoritos button { min-height: 26px; padding: 2px 10px; border-radius: 8px;
+                          font-size: 12px; font-weight: 500; background-color: #2f2851; }
+.barra-favoritos label.vazio { color: #8d85b3; font-size: 11px; }
+progressbar.progresso-fino { min-height: 3px; border: none; background: transparent; }
+progressbar.progresso-fino trough { min-height: 3px; border: none; border-radius: 0;
+                                    background-color: transparent; }
+progressbar.progresso-fino progress { min-height: 3px; border-radius: 0;
+                                      background-color: #f2b134; }
+.barra-download { background-color: #241f3d; border-top: 1px solid #4a4079;
+                  padding: 6px 10px; }
+.barra-download button { min-height: 28px; padding: 3px 10px; font-size: 12px;
+                         border-radius: 8px; }
+.barra-download label { font-size: 12px; color: #edeaf6; }
+.barra-download progressbar { min-height: 6px; border: none; }
+.barra-download progressbar trough { min-height: 6px; border: none; border-radius: 4px; }
+.barra-download progressbar progress { min-height: 6px; border-radius: 4px;
+                                       background-color: #f2b134; }
+"""
+
+
+def preparar_estilo():
+    estilo("luno-browser")
+    provedor = Gtk.CssProvider()
+    provedor.load_from_data(CSS_BROWSER)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), provedor,
+        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+
+def _parece_endereco(texto):
+    """Indica se o texto digitado parece um domínio/IP/localhost (e não busca)."""
+    if not texto or any(c.isspace() for c in texto):
+        return False
+    base = texto.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    if not base:
+        return False
+    host = base
+    if base.count(":") == 1 and not base.startswith("["):
+        host, porta = base.rsplit(":", 1)
+        if not porta.isdigit() or not 0 < int(porta) <= 65535:
+            return False
+    if not host:
+        return False
+    try:
+        host_ascii = host.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return False
+    if host_ascii == "localhost":
+        return True
+    if re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", host_ascii):
+        return all(0 <= int(parte) <= 255 for parte in host_ascii.split("."))
+    return bool(re.match(
+        r"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+"
+        r"[A-Za-z]{2,63}$", host_ascii))
+
+
+def _eh_local(texto):
+    base = texto.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    if base.count(":") == 1 and not base.startswith("["):
+        base = base.rsplit(":", 1)[0]
+    base = base.lower()
+    return base == "localhost" or bool(re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", base))
+
+
+def normalizar_entrada(texto):
+    """Converte URL/domínio direto; termos livres viram busca no DuckDuckGo."""
+    texto = (texto or "").strip()
+    if not texto:
+        return None
+    baixo = texto.lower()
+    if baixo.startswith(ESQUEMAS_DIRETOS):
+        return texto
+    if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", texto):
+        return texto
+    if texto.startswith(("/", "~/")):
+        return Gio.File.new_for_path(os.path.expanduser(texto)).get_uri()
+    if _parece_endereco(texto):
+        return ("http://" if _eh_local(texto) else "https://") + texto
+    return URL_BUSCA + urllib.parse.quote_plus(texto)
+
+
+def chave_url(url):
+    """Chave normalizada para comparar URLs de favoritos (barra final/domínio)."""
+    url = (url or "").strip()
+    if not url:
+        return ""
+    try:
+        partes = urllib.parse.urlsplit(url)
+    except ValueError:
+        return url
+    if not partes.scheme:
+        return url
+    caminho = "" if partes.path == "/" else partes.path
+    return urllib.parse.urlunsplit((partes.scheme.lower(), partes.netloc.lower(),
+                                    caminho, partes.query, partes.fragment))
+
+
+def carregar_favoritos(caminho=None):
+    caminho = caminho or ARQ_BROWSER
+    try:
+        with open(caminho, encoding="utf-8") as arq:
+            dados = json.load(arq)
+    except (OSError, ValueError):
+        return []
+    if isinstance(dados, dict):
+        itens = dados.get("favoritos", [])
+    elif isinstance(dados, list):
+        itens = dados
+    else:
+        return []
+    favoritos = []
+    if not isinstance(itens, list):
+        return favoritos
+    for item in itens:
+        if isinstance(item, str) and item.strip():
+            favoritos.append({"titulo": item.strip(), "url": item.strip()})
+        elif isinstance(item, dict):
+            url = str(item.get("url") or "").strip()
+            if not url:
+                continue
+            titulo = str(item.get("titulo") or url).strip()
+            favoritos.append({"titulo": titulo, "url": url})
+    return favoritos
+
+
+def salvar_favoritos(favoritos, caminho=None):
+    """Grava ~/.config/luno/browser.json de forma atômica (tmp + fsync + replace)."""
+    caminho = caminho or ARQ_BROWSER
+    pasta = os.path.dirname(caminho)
+    if pasta:
+        os.makedirs(pasta, exist_ok=True)
+    dados = {"favoritos": [
+        {"titulo": str(item.get("titulo") or item.get("url") or ""),
+         "url": str(item.get("url") or "")}
+        for item in favoritos
+        if isinstance(item, dict) and item.get("url")
+    ]}
+    temporario = caminho + ".tmp"
+    try:
+        with open(temporario, "w", encoding="utf-8") as arq:
+            json.dump(dados, arq, ensure_ascii=False, indent=2)
+            arq.write("\n")
+            arq.flush()
+            os.fsync(arq.fileno())
+        os.replace(temporario, caminho)
+    finally:
+        if os.path.exists(temporario):
+            try:
+                os.remove(temporario)
+            except OSError:
+                pass
+
+
+def pagina_inicial_html(favoritos):
+    itens = []
+    for fav in favoritos:
+        url = html_mod.escape(str(fav.get("url") or ""), quote=True)
+        titulo = html_mod.escape(str(fav.get("titulo") or fav.get("url") or ""))
+        itens.append(f'<li><a href="{url}">{titulo}</a></li>')
+    lista = "".join(itens) or (
+        '<p class="vazio">Nenhum favorito ainda. Use a estrela ★ ao lado '
+        'da barra de endereço para guardar uma página.</p>')
+    return (
+        '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
+        '<title>Luno Browser</title><style>'
+        'html,body{margin:0;height:100%;background:#1b1730;color:#edeaf6;'
+        'font-family:Cantarell,"DejaVu Sans",sans-serif;}'
+        'main{max-width:760px;margin:0 auto;padding:72px 28px;}'
+        'h1{font-size:54px;margin:0 0 8px;letter-spacing:-2px;}'
+        'h1 span{color:#f2b134;}'
+        'p{color:#b9b2d6;font-size:16px;line-height:1.5;}'
+        'form{display:flex;gap:10px;margin:28px 0 42px;}'
+        'input{flex:1;background:#241f3d;color:#edeaf6;border:1px solid #4a4079;'
+        'border-radius:12px;padding:14px 16px;font-size:15px;outline:none;}'
+        'input:focus{border-color:#f2b134;}'
+        'button{background:#f2b134;color:#1b1730;border:0;border-radius:12px;'
+        'padding:14px 22px;font-weight:700;font-size:15px;cursor:pointer;}'
+        'h2{font-size:15px;text-transform:uppercase;letter-spacing:1px;color:#f2b134;}'
+        'ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;}'
+        'li a{display:block;background:#2a2447;color:#edeaf6;text-decoration:none;'
+        'border:1px solid #4a4079;border-radius:10px;padding:10px 14px;font-size:14px;}'
+        'li a:hover{border-color:#f2b134;color:#f2b134;}'
+        '.vazio{font-size:14px;color:#8d85b3;}'
+        '</style></head><body><main>'
+        '<h1>Luno <span>Browser</span></h1>'
+        '<p>Digite um endereço ou pesquise no DuckDuckGo pela barra acima.</p>'
+        '<form action="https://duckduckgo.com/" method="get">'
+        '<input type="text" name="q" placeholder="Pesquisar na web…" autofocus>'
+        '<button type="submit">Pesquisar</button></form>'
+        f'<section><h2>Favoritos</h2><ul>{lista}</ul></section>'
+        '</main></body></html>')
+
+
+def nome_arquivo_seguro(nome):
+    nome = str(nome or "").replace("\\", "/").split("/")[-1]
+    nome = re.sub(r"[\x00-\x1f\x7f]", "", nome).strip()
+    if nome in ("", ".", ".."):
+        nome = "download"
+    raiz, ext = os.path.splitext(nome)
+    if len(raiz) > 150:
+        raiz = raiz[:150]
+    return raiz + ext[:20]
+
+
+def destino_download_unico(pasta, nome):
+    os.makedirs(pasta, exist_ok=True)
+    candidato = os.path.join(pasta, nome)
+    if not os.path.lexists(candidato):
+        return candidato
+    raiz, ext = os.path.splitext(nome)
+    numero = 1
+    while True:
+        candidato = os.path.join(pasta, f"{raiz} ({numero}){ext}")
+        if not os.path.lexists(candidato):
+            return candidato
+        numero += 1
+
+
+def abrir_no_luno_files(caminho):
+    exe = shutil.which("luno-files") or "/usr/local/bin/luno-files"
+    try:
+        if os.path.exists(exe):
+            proc = subprocess.Popen([exe, caminho], start_new_session=True,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, lambda *_: None)
+            return True
+    except OSError:
+        pass
+    try:
+        Gio.AppInfo.launch_default_for_uri(
+            Gio.File.new_for_path(caminho).get_uri(), None)
+        return True
+    except (GLib.Error, OSError):
+        return False
+
+class Aba:
+    """Uma aba do navegador: WebView + progresso + cabeçalho dinâmico."""
+    _sequencia = 0
+
+    def __init__(self, navegador, url=None, related_view=None, carregar=True):
+        Aba._sequencia += 1
+        self.chave = f"aba-{Aba._sequencia}"
+        self.nav = navegador
+        self.fechada = False
+        self.mostrando_inicio = False
+        self.url_atual = None
+        self.url_destino = None
+        self.view = self._criar_webview(related_view)
+        self._configurar_view()
+
+        self.progresso = Gtk.ProgressBar(show_text=False)
+        self.progresso.set_no_show_all(True)
+        self.progresso.get_style_context().add_class("progresso-fino")
+        self.progresso.set_valign(Gtk.Align.START)
+        self.progresso.set_halign(Gtk.Align.FILL)
+        self.progresso.set_hexpand(True)
+        self.progresso.set_size_request(-1, 3)
+
+        self.pagina = Gtk.Overlay()
+        self.pagina.add(self.view)
+        self.pagina.add_overlay(self.progresso)
+        self.pagina.set_overlay_pass_through(self.progresso, True)
+
+        self.rotulo = Gtk.Label(label="Nova aba", xalign=0,
+                                ellipsize=Pango.EllipsizeMode.END,
+                                max_width_chars=28)
+        self.botao_titulo = Gtk.Button(relief=Gtk.ReliefStyle.NONE,
+                                       tooltip_text="Nova aba")
+        self.botao_titulo.get_style_context().add_class("titulo-aba")
+        self.botao_titulo.add(self.rotulo)
+        self.botao_titulo.connect("clicked", lambda *_: self.nav.selecionar_aba(self))
+
+        self.botao_fechar = Gtk.Button(label="×", relief=Gtk.ReliefStyle.NONE,
+                                       tooltip_text="Fechar aba (Ctrl+W)")
+        self.botao_fechar.get_style_context().add_class("fechar-aba")
+        self.botao_fechar.connect("clicked", lambda *_: self.nav.fechar_aba(self))
+
+        self.widget_aba = Gtk.Box(spacing=2)
+        self.widget_aba.get_style_context().add_class("aba")
+        self.widget_aba.pack_start(self.botao_titulo, False, False, 0)
+        self.widget_aba.pack_start(self.botao_fechar, False, False, 0)
+
+        if carregar:
+            if url:
+                self.carregar_url(url)
+            else:
+                self.carregar_inicio()
+        elif url:
+            self.mostrando_inicio = False
+            self.url_atual = url
+            self.url_destino = url
+        self.atualizar_titulo()
+
+    def _criar_webview(self, related_view=None):
+        if related_view is not None and hasattr(WebKit2.WebView, "new_with_related_view"):
+            try:
+                return WebKit2.WebView.new_with_related_view(related_view)
+            except Exception:
+                pass
+        if self.nav.contexto is not None:
+            try:
+                return WebKit2.WebView.new_with_context(self.nav.contexto)
+            except Exception:
+                pass
+        return WebKit2.WebView()
+
+    def _configurar_view(self):
+        ajustes = self.view.get_settings()
+        if ajustes is not None:
+            for nome, valor in (
+                ("enable-javascript", True),
+                ("enable-html5-local-storage", True),
+                ("enable-html5-database", True),
+                ("enable-page-cache", True),
+                ("enable-webaudio", True),
+                ("enable-webgl", True),
+                ("enable-media-stream", True),
+                ("enable-fullscreen", True),
+                ("enable-encrypted-media", True),
+                ("media-playback-requires-user-gesture", False),
+                ("media-playback-allows-inline", True),
+            ):
+                try:
+                    ajustes.set_property(nome, valor)
+                except (TypeError, ValueError, GLib.Error):
+                    pass
+        self.view.connect("load-changed", self._carga_mudou)
+        self.view.connect("notify::title", self._titulo_mudou)
+        self.view.connect("notify::uri", self._uri_mudou)
+        self.view.connect("notify::is-loading", self._carregando_mudou)
+        self.view.connect("notify::estimated-load-progress", self._progresso_mudou)
+        self.view.connect("load-failed", self._falha_carga)
+        self.view.connect("create", self._criar_nova_aba)
+        self.view.connect("key-press-event", self.nav.ao_teclar)
+
+    def carregar_url(self, url):
+        if self.fechada:
+            return
+        self.mostrando_inicio = False
+        self.url_atual = url
+        self.url_destino = url
+        self.progresso.set_fraction(0.05)
+        self.progresso.show()
+        try:
+            self.view.load_uri(url)
+        except GLib.Error:
+            self.progresso.hide()
+        if self.nav.aba_ativa is self:
+            self.nav.atualizar_navegacao()
+            self.nav._atualizar_entrada_para_aba(self, forcar=True)
+            self.nav.atualizar_favorito()
+
+    def carregar_inicio(self):
+        if self.fechada:
+            return
+        self.mostrando_inicio = True
+        self.url_atual = None
+        self.url_destino = None
+        try:
+            self.view.load_html(pagina_inicial_html(self.nav.favoritos), URL_INICIAL)
+        except (GLib.Error, TypeError):
+            try:
+                self.view.load_uri(URL_INICIAL)
+            except GLib.Error:
+                pass
+        self.atualizar_titulo()
+        if self.nav.aba_ativa is self:
+            self.nav.atualizar_navegacao()
+            self.nav._atualizar_entrada_para_aba(self, forcar=True)
+            self.nav.atualizar_favorito()
+
+    def _sincronizar_uri(self, uri):
+        if not uri:
+            return
+        if uri == URL_INICIAL and self.mostrando_inicio:
+            self.url_atual = None
+            return
+        if self.mostrando_inicio and uri == URL_INICIAL:
+            return
+        if self.mostrando_inicio:
+            self.mostrando_inicio = False
+        self.url_atual = uri
+        if not self.view.is_loading():
+            self.url_destino = uri
+
+    def _carga_mudou(self, view, evento):
+        if self.fechada:
+            return
+        if evento == WebKit2.LoadEvent.STARTED:
+            if self.progresso.get_fraction() <= 0.0:
+                self.progresso.set_fraction(0.05)
+            self.progresso.show()
+            self.atualizar_titulo()
+        elif evento == WebKit2.LoadEvent.FINISHED:
+            self.progresso.set_fraction(1.0)
+            self.progresso.hide()
+            self._sincronizar_uri(view.get_uri())
+            self.atualizar_titulo()
+            if self.nav.aba_ativa is self:
+                self.nav.atualizar_navegacao()
+                self.nav.atualizar_favorito()
+            return
+        elif evento in (WebKit2.LoadEvent.REDIRECTED, WebKit2.LoadEvent.COMMITTED):
+            if view.is_loading():
+                self.progresso.show()
+        if self.nav.aba_ativa is self:
+            self.nav.atualizar_navegacao()
+
+    def _titulo_mudou(self, view, _pspec):
+        if self.fechada:
+            return
+        self.atualizar_titulo()
+        if self.nav.aba_ativa is self:
+            self.nav.atualizar_titulo_janela()
+
+    def _uri_mudou(self, view, _pspec):
+        if self.fechada:
+            return
+        self._sincronizar_uri(view.get_uri())
+        if self.nav.aba_ativa is self:
+            self.nav.atualizar_navegacao()
+            self.nav.atualizar_favorito()
+
+    def _carregando_mudou(self, view, _pspec):
+        if self.fechada:
+            return
+        if not view.is_loading():
+            self.progresso.hide()
+        if self.nav.aba_ativa is self:
+            self.nav.atualizar_navegacao()
+
+    def _progresso_mudou(self, view, _pspec):
+        if self.fechada:
+            return
+        if not view.is_loading():
+            return
+        frac = view.get_estimated_load_progress()
+        if frac is None or frac < 0:
+            frac = 0.05
+        self.progresso.set_fraction(max(0.05, min(float(frac), 0.95)))
+        self.progresso.show()
+
+    def _falha_carga(self, view, _evento, _uri, _erro):
+        if self.fechada:
+            return False
+        self.progresso.hide()
+        self.atualizar_titulo()
+        if self.nav.aba_ativa is self:
+            self.nav.atualizar_navegacao()
+        return False
+
+    def _criar_nova_aba(self, view, acao):
+        if self.fechada:
+            return None
+        req = acao.get_request() if hasattr(acao, "get_request") else None
+        uri = req.get_uri() if req is not None else None
+        nova = self.nav.nova_aba(uri, ativar=True, carregar=False, related_view=view)
+        return nova.view if nova is not None else None
+
+    def atualizar_titulo(self):
+        texto = self.view.get_title() if not self.fechada else None
+        if not texto:
+            if self.mostrando_inicio:
+                texto = "Nova aba"
+            elif self.view.is_loading():
+                texto = "Carregando…"
+            else:
+                url = self.url_atual or self.url_destino
+                if url:
+                    partes = urllib.parse.urlsplit(url)
+                    texto = partes.netloc or os.path.basename(partes.path) or url
+                else:
+                    texto = "Nova aba"
+        texto = " ".join(str(texto).split()) or "Nova aba"
+        self.rotulo.set_text(texto)
+        url = self.url_atual or ("" if self.mostrando_inicio else self.url_destino)
+        dica = f"{texto}\n{url}" if url else texto
+        self.botao_titulo.set_tooltip_text(dica)
+
+class Navegador(Gtk.Window):
+    """Janela principal do Luno Browser."""
+
+    def __init__(self, argumentos=None):
+        super().__init__(title="Luno Browser", default_width=1200, default_height=760)
+        self.set_icon_name("applications-internet")
+        self.abas = []
+        self.aba_ativa = None
+        self.favoritos = carregar_favoritos()
+        self.contexto = None
+        self._id_download = None
+        self._downloads = {}
+        self.download_atual = None
+        self.arquivo_download = None
+        self._destruindo = False
+        os.makedirs(DIR_DOWNLOADS, exist_ok=True)
+        self._construir_interface()
+        self._configurar_contexto()
+        self.connect("key-press-event", self.ao_teclar)
+        self.connect("destroy", self._ao_destruir)
+        self.atualizar_barra_favoritos()
+        self._processar_argumentos(argumentos or [])
+        self.show_all()
+        for aba in self.abas:
+            if aba.view.is_loading():
+                aba.progresso.show()
+            else:
+                aba.progresso.hide()
+        if self.aba_ativa is not None:
+            if self.aba_ativa.mostrando_inicio and not self.aba_ativa.url_atual:
+                GLib.idle_add(self._focar_url_inicial)
+            else:
+                self.aba_ativa.view.grab_focus()
+
+    def _focar_url_inicial(self):
+        if (self.aba_ativa is not None and not self._destruindo
+                and self.aba_ativa.mostrando_inicio):
+            self.entrada_url.grab_focus()
+        return False
+
+    def _construir_interface(self):
+        raiz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(raiz)
+
+        self.barra_abas = Gtk.Box(spacing=4)
+        self.barra_abas.get_style_context().add_class("barra-abas")
+        self.rolagem_abas = Gtk.ScrolledWindow()
+        self.rolagem_abas.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self.rolagem_abas.set_shadow_type(Gtk.ShadowType.NONE)
+        self.rolagem_abas.set_propagate_natural_height(True)
+        self.rolagem_abas.set_size_request(-1, 40)
+        self.abas_box = Gtk.Box(spacing=2)
+        self.rolagem_abas.add(self.abas_box)
+        self.barra_abas.pack_start(self.rolagem_abas, True, True, 0)
+        self.botao_nova_aba = Gtk.Button(label="+", tooltip_text="Nova aba (Ctrl+T)")
+        self.botao_nova_aba.get_style_context().add_class("nova-aba")
+        self.botao_nova_aba.connect("clicked", lambda *_: self.nova_aba())
+        self.barra_abas.pack_end(self.botao_nova_aba, False, False, 0)
+        raiz.pack_start(self.barra_abas, False, False, 0)
+
+        self.barra_navegacao = Gtk.Box(spacing=4)
+        self.barra_navegacao.get_style_context().add_class("barra-navegacao")
+        self.botao_voltar = self._criar_botao_nav("←", "Voltar (Alt+←)", self.voltar)
+        self.botao_avancar = self._criar_botao_nav("→", "Avançar (Alt+→)", self.avancar)
+        self.botao_recarregar = self._criar_botao_nav(
+            "⟳", "Recarregar (F5 ou Ctrl+R)", self.recarregar_ou_parar)
+        self.botao_inicio = self._criar_botao_nav("⌂", "Página inicial", self.ir_inicio)
+        for botao in (self.botao_voltar, self.botao_avancar,
+                      self.botao_recarregar, self.botao_inicio):
+            self.barra_navegacao.pack_start(botao, False, False, 0)
+        self.entrada_url = Gtk.Entry(
+            hexpand=True,
+            placeholder_text="Pesquise no DuckDuckGo ou digite um endereço…")
+        self.entrada_url.set_name("entrada-url")
+        self.entrada_url.connect("activate", self._entrada_ativada)
+        self.entrada_url.connect("key-press-event", self.ao_teclar)
+        self.barra_navegacao.pack_start(self.entrada_url, True, True, 0)
+        self.botao_favorito = Gtk.Button(label="★",
+                                         tooltip_text="Adicionar aos favoritos")
+        self.botao_favorito.set_name("botao-favorito")
+        self.botao_favorito.connect("clicked", lambda *_: self.alternar_favorito())
+        self.barra_navegacao.pack_start(self.botao_favorito, False, False, 0)
+        raiz.pack_start(self.barra_navegacao, False, False, 0)
+
+        self.barra_favoritos = Gtk.Box(spacing=6)
+        self.barra_favoritos.get_style_context().add_class("barra-favoritos")
+        raiz.pack_start(self.barra_favoritos, False, False, 0)
+
+        self.pilha = Gtk.Stack()
+        self.pilha.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.pilha.set_hexpand(True)
+        self.pilha.set_vexpand(True)
+        raiz.pack_start(self.pilha, True, True, 0)
+
+        self.barra_download = Gtk.Box(spacing=8)
+        self.barra_download.get_style_context().add_class("barra-download")
+        self.barra_download.set_no_show_all(True)
+        self.rotulo_download = Gtk.Label(
+            label="", xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.MIDDLE)
+        self.progresso_download = Gtk.ProgressBar(
+            show_text=False, valign=Gtk.Align.CENTER, width_request=180)
+        self.botao_abrir_arquivo = Gtk.Button(
+            label="Abrir arquivo", tooltip_text="Abrir o arquivo baixado")
+        self.botao_abrir_arquivo.connect("clicked", lambda *_: self.abrir_arquivo_download())
+        self.botao_abrir_pasta = Gtk.Button(
+            label="Abrir pasta", tooltip_text="Abrir a pasta no Luno Files")
+        self.botao_abrir_pasta.connect("clicked", lambda *_: self.abrir_pasta_download())
+        self.botao_cancelar_download = Gtk.Button(
+            label="Cancelar", tooltip_text="Cancelar o download atual")
+        self.botao_cancelar_download.connect("clicked", lambda *_: self.cancelar_download())
+        self.botao_fechar_download = Gtk.Button(
+            label="×", tooltip_text="Fechar barra de downloads")
+        self.botao_fechar_download.connect("clicked", lambda *_: self.barra_download.hide())
+        self.barra_download.pack_start(self.rotulo_download, True, True, 0)
+        self.barra_download.pack_start(self.progresso_download, False, False, 0)
+        self.barra_download.pack_end(self.botao_fechar_download, False, False, 0)
+        self.barra_download.pack_end(self.botao_abrir_pasta, False, False, 0)
+        self.barra_download.pack_end(self.botao_abrir_arquivo, False, False, 0)
+        self.barra_download.pack_end(self.botao_cancelar_download, False, False, 0)
+        raiz.pack_end(self.barra_download, False, False, 0)
+
+    def _criar_botao_nav(self, rotulo, dica, acao):
+        botao = Gtk.Button(label=rotulo, tooltip_text=dica)
+        botao.connect("clicked", lambda *_: acao())
+        return botao
+
+    def _configurar_contexto(self):
+        try:
+            self.contexto = WebKit2.WebContext.get_default()
+        except Exception:
+            self.contexto = None
+        if self.contexto is not None:
+            try:
+                self.contexto.set_preferred_languages(["pt-BR", "pt", "en-US", "en"])
+            except Exception:
+                pass
+            self._id_download = self.contexto.connect(
+                "download-started", self._ao_iniciar_download)
+
+    def _processar_argumentos(self, argumentos):
+        destinos = []
+        for arg in argumentos:
+            if not arg or arg.startswith("-"):
+                continue
+            destino = normalizar_entrada(arg)
+            if destino:
+                destinos.append(destino)
+        if not destinos:
+            self.nova_aba()
+        else:
+            for destino in destinos:
+                self.nova_aba(destino)
+
+    def nova_aba(self, url=None, ativar=True, carregar=True, related_view=None):
+        if self._destruindo:
+            return None
+        if isinstance(url, str):
+            url = url.strip() or None
+        aba = Aba(self, url=url, related_view=related_view, carregar=carregar)
+        self.abas.append(aba)
+        self.abas_box.pack_start(aba.widget_aba, False, False, 0)
+        self.pilha.add_named(aba.pagina, aba.chave)
+        aba.widget_aba.show_all()
+        aba.pagina.show_all()
+        if not aba.view.is_loading():
+            aba.progresso.hide()
+        self.abas_box.show_all()
+        if ativar or self.aba_ativa is None:
+            self.selecionar_aba(aba)
+        return aba
+
+    def selecionar_aba(self, aba):
+        if aba not in self.abas or aba.fechada:
+            return
+        self.aba_ativa = aba
+        for outra in self.abas:
+            ctx = outra.widget_aba.get_style_context()
+            if outra is aba:
+                ctx.add_class("ativa")
+            else:
+                ctx.remove_class("ativa")
+        self.pilha.set_visible_child_name(aba.chave)
+        self.atualizar_navegacao()
+        self._atualizar_entrada_para_aba(aba, forcar=True)
+        self.atualizar_favorito()
+        self.atualizar_titulo_janela()
+        if aba.mostrando_inicio and not aba.url_atual and not aba.view.is_loading():
+            self.entrada_url.grab_focus()
+        else:
+            aba.view.grab_focus()
+
+    def fechar_aba(self, aba=None):
+        if aba is None:
+            aba = self.aba_ativa
+        if aba is None or aba not in self.abas:
+            return False
+        indice = self.abas.index(aba)
+        era_ativa = aba is self.aba_ativa
+        aba.fechada = True
+        try:
+            aba.view.stop_loading()
+        except Exception:
+            pass
+        self.abas.pop(indice)
+        self.abas_box.remove(aba.widget_aba)
+        self.pilha.remove(aba.pagina)
+        aba.widget_aba.destroy()
+        aba.pagina.destroy()
+        if not self.abas:
+            self.aba_ativa = None
+            self.destroy()
+            return True
+        if era_ativa:
+            self.selecionar_aba(self.abas[min(indice, len(self.abas) - 1)])
+        else:
+            self.atualizar_navegacao()
+        return True
+
+    def navegar_url(self, url):
+        url = (url or "").strip()
+        if not url:
+            return False
+        if self.aba_ativa is None or self.aba_ativa.fechada:
+            self.nova_aba(url)
+            return True
+        aba = self.aba_ativa
+        aba.carregar_url(url)
+        self.entrada_url.set_text(url)
+        self.atualizar_navegacao()
+        self.atualizar_favorito()
+        aba.view.grab_focus()
+        return True
+
+    def navegar_texto(self, texto):
+        destino = normalizar_entrada(texto)
+        if not destino:
+            return False
+        return self.navegar_url(destino)
+
+    def _entrada_ativada(self, entrada):
+        self.navegar_texto(entrada.get_text())
+
+    def ir_inicio(self):
+        if self.aba_ativa is None:
+            self.nova_aba()
+            return
+        self.aba_ativa.carregar_inicio()
+        self.entrada_url.set_text("")
+        self.atualizar_navegacao()
+        self.atualizar_favorito()
+
+    def voltar(self):
+        aba = self.aba_ativa
+        if aba is not None and aba.view.can_go_back():
+            aba.view.go_back()
+            return True
+        return False
+
+    def avancar(self):
+        aba = self.aba_ativa
+        if aba is not None and aba.view.can_go_forward():
+            aba.view.go_forward()
+            return True
+        return False
+
+    def recarregar_ou_parar(self):
+        aba = self.aba_ativa
+        if aba is None:
+            return
+        if aba.view.is_loading():
+            aba.view.stop_loading()
+            aba.progresso.hide()
+            self.atualizar_navegacao()
+        elif aba.mostrando_inicio:
+            aba.carregar_inicio()
+        else:
+            aba.view.reload()
+
+    def focar_url(self):
+        self.entrada_url.grab_focus()
+        self.entrada_url.select_region(0, -1)
+        return True
+
+    def _trocar_aba(self, delta):
+        if len(self.abas) <= 1:
+            return
+        indice = self.abas.index(self.aba_ativa)
+        self.selecionar_aba(self.abas[(indice + delta) % len(self.abas)])
+
+    def ao_teclar(self, _widget, evento):
+        ctrl = bool(evento.state & Gdk.ModifierType.CONTROL_MASK)
+        alt = bool(evento.state & Gdk.ModifierType.MOD1_MASK)
+        shift = bool(evento.state & Gdk.ModifierType.SHIFT_MASK)
+        tecla = Gdk.keyval_to_lower(evento.keyval)
+        if ctrl and not alt:
+            if tecla == Gdk.KEY_t and not shift:
+                self.nova_aba()
+                return True
+            if tecla == Gdk.KEY_w and not shift:
+                self.fechar_aba()
+                return True
+            if tecla == Gdk.KEY_r:
+                self.recarregar_ou_parar()
+                return True
+            if tecla == Gdk.KEY_l:
+                return self.focar_url()
+            if tecla in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+                voltar = shift or tecla == Gdk.KEY_ISO_Left_Tab
+                self._trocar_aba(-1 if voltar else 1)
+                return True
+        if alt and not ctrl:
+            if tecla == Gdk.KEY_Left:
+                self.voltar()
+                return True
+            if tecla == Gdk.KEY_Right:
+                self.avancar()
+                return True
+        if evento.keyval == Gdk.KEY_F5:
+            self.recarregar_ou_parar()
+            return True
+        if evento.keyval == Gdk.KEY_Escape:
+            aba = self.aba_ativa
+            if aba is not None and aba.view.is_loading():
+                aba.view.stop_loading()
+                aba.progresso.hide()
+                self.atualizar_navegacao()
+                return True
+        return False
+
+    def _atualizar_entrada_para_aba(self, aba, forcar=False):
+        if not forcar and self.entrada_url.has_focus():
+            return
+        if aba.mostrando_inicio and not aba.url_atual:
+            self.entrada_url.set_text("")
+        else:
+            self.entrada_url.set_text(aba.url_atual or aba.url_destino or "")
+
+    def atualizar_navegacao(self):
+        aba = self.aba_ativa
+        if aba is None:
+            return
+        self.botao_voltar.set_sensitive(aba.view.can_go_back())
+        self.botao_avancar.set_sensitive(aba.view.can_go_forward())
+        if aba.view.is_loading():
+            self.botao_recarregar.set_label("✕")
+            self.botao_recarregar.set_tooltip_text("Parar (Esc)")
+        else:
+            self.botao_recarregar.set_label("⟳")
+            self.botao_recarregar.set_tooltip_text("Recarregar (F5 ou Ctrl+R)")
+        self._atualizar_entrada_para_aba(aba)
+        self.atualizar_favorito()
+        self.atualizar_titulo_janela()
+
+    def atualizar_titulo_janela(self):
+        aba = self.aba_ativa
+        if aba is None:
+            self.set_title("Luno Browser")
+            return
+        texto = aba.rotulo.get_text() or "Nova aba"
+        self.set_title(f"{texto} — Luno Browser")
+
+    def _url_atual(self):
+        aba = self.aba_ativa
+        if aba is None or aba.mostrando_inicio:
+            return None
+        return aba.url_atual or aba.url_destino
+
+    def _esta_favoritado(self, url):
+        chave = chave_url(url)
+        return any(chave_url(fav.get("url")) == chave for fav in self.favoritos)
+
+    def atualizar_favorito(self):
+        url = self._url_atual()
+        ativo = bool(url and self._esta_favoritado(url))
+        ctx = self.botao_favorito.get_style_context()
+        if ativo:
+            ctx.add_class("favorito-ativo")
+        else:
+            ctx.remove_class("favorito-ativo")
+        self.botao_favorito.set_sensitive(bool(url))
+        self.botao_favorito.set_tooltip_text(
+            "Remover dos favoritos" if ativo else "Adicionar aos favoritos")
+
+    def alternar_favorito(self):
+        url = self._url_atual()
+        if not url:
+            return False
+        chave = chave_url(url)
+        antigos = [dict(fav) for fav in self.favoritos]
+        existente = next((i for i, fav in enumerate(self.favoritos)
+                          if chave_url(fav.get("url")) == chave), None)
+        if existente is not None:
+            self.favoritos.pop(existente)
+        else:
+            titulo = ""
+            aba = self.aba_ativa
+            if aba is not None:
+                titulo = (aba.view.get_title() or "").strip()
+            if not titulo:
+                partes = urllib.parse.urlsplit(url)
+                titulo = partes.netloc or url
+            self.favoritos.append({"titulo": titulo, "url": url})
+        try:
+            salvar_favoritos(self.favoritos)
+        except OSError as erro:
+            self.favoritos = antigos
+            print(f"Luno Browser: falha ao salvar favoritos: {erro}", file=sys.stderr)
+            return False
+        self.atualizar_barra_favoritos()
+        self.atualizar_favorito()
+        return True
+
+    def atualizar_barra_favoritos(self):
+        for filho in list(self.barra_favoritos.get_children()):
+            self.barra_favoritos.remove(filho)
+            filho.destroy()
+        if not self.favoritos:
+            vazio = Gtk.Label(label="★ Favorite uma página para acessá-la rapidamente.",
+                              xalign=0)
+            vazio.get_style_context().add_class("vazio")
+            self.barra_favoritos.pack_start(vazio, False, False, 0)
+        else:
+            for fav in self.favoritos:
+                url = str(fav.get("url") or "")
+                titulo = str(fav.get("titulo") or url or "Favorito")
+                botao = Gtk.Button(tooltip_text=url)
+                rotulo = Gtk.Label(label=titulo, ellipsize=Pango.EllipsizeMode.END,
+                                   max_width_chars=22)
+                botao.add(rotulo)
+                botao.connect("clicked", lambda _, u=url: self.navegar_url(u))
+                self.barra_favoritos.pack_start(botao, False, False, 0)
+        self.barra_favoritos.show_all()
+
+    # ------------------------------------------------------------ downloads
+    def _mostrar_barra_download(self):
+        self.barra_download.show()
+        self.rotulo_download.show()
+        self.progresso_download.show()
+        self.botao_cancelar_download.show()
+        self.botao_fechar_download.show()
+        self.botao_abrir_arquivo.hide()
+        self.botao_abrir_pasta.hide()
+
+    def _ao_iniciar_download(self, _contexto, download):
+        if self._destruindo:
+            return
+        estado = {"download": download, "destino": None, "nome": "",
+                  "falhou": False, "concluido": False, "erro": ""}
+        self._downloads[id(download)] = estado
+        self.download_atual = estado
+        self.arquivo_download = None
+        self.rotulo_download.set_text("Preparando download…")
+        self.rotulo_download.set_tooltip_text("")
+        self.progresso_download.set_fraction(0.0)
+        self._mostrar_barra_download()
+        download.connect("decide-destination", self._download_decidir)
+        download.connect("received-data", self._download_recebido)
+        download.connect("finished", self._download_finalizado)
+        download.connect("failed", self._download_falhou)
+
+    def _download_decidir(self, download, sugestao):
+        estado = self._downloads.get(id(download))
+        if estado is None:
+            return False
+        nome = nome_arquivo_seguro(sugestao)
+        destino = destino_download_unico(DIR_DOWNLOADS, nome)
+        estado["nome"] = os.path.basename(destino)
+        estado["destino"] = destino
+        try:
+            download.set_allow_overwrite(False)
+            download.set_destination(destino)
+        except Exception as erro:
+            estado["falhou"] = True
+            estado["erro"] = str(erro)
+            try:
+                download.cancel()
+            except Exception:
+                pass
+            if self.download_atual is estado:
+                self.rotulo_download.set_text(f"Falha no download: {erro}")
+                self.progresso_download.hide()
+                self.botao_cancelar_download.hide()
+                self.botao_abrir_pasta.show()
+            return True
+        if self.download_atual is estado:
+            self.arquivo_download = None
+            self.rotulo_download.set_text(f"Baixando {estado['nome']}…")
+            self.rotulo_download.set_tooltip_text(destino)
+            self.progresso_download.set_fraction(0.0)
+            self.progresso_download.show()
+            self.botao_cancelar_download.show()
+            self.botao_abrir_arquivo.hide()
+            self.botao_abrir_pasta.hide()
+        return True
+
+    def _download_recebido(self, download, _comprimento):
+        estado = self._downloads.get(id(download))
+        if estado is None or estado.get("falhou"):
+            return
+        if self.download_atual is not estado:
+            return
+        try:
+            frac = download.get_estimated_progress()
+        except Exception:
+            frac = 0.0
+        if frac is None or frac < 0:
+            frac = 0.0
+        self.progresso_download.set_fraction(max(0.0, min(float(frac), 0.99)))
+        self.progresso_download.show()
+
+    def _download_finalizado(self, download):
+        estado = self._downloads.pop(id(download), None)
+        if estado is None or estado.get("falhou") or estado.get("concluido"):
+            return
+        estado["concluido"] = True
+        try:
+            destino = download.get_destination() or estado.get("destino")
+        except Exception:
+            destino = estado.get("destino")
+        if not destino:
+            return
+        estado["destino"] = destino
+        if self.download_atual is estado:
+            self.arquivo_download = destino
+            self.rotulo_download.set_text(
+                f"Download concluído: {os.path.basename(destino)}")
+            self.rotulo_download.set_tooltip_text(destino)
+            self.progresso_download.set_fraction(1.0)
+            self.progresso_download.show()
+            self.botao_cancelar_download.hide()
+            self.botao_abrir_arquivo.show()
+            self.botao_abrir_pasta.show()
+
+    def _download_falhou(self, download, erro):
+        estado = self._downloads.pop(id(download), None)
+        if estado is None:
+            return
+        estado["falhou"] = True
+        estado["erro"] = str(erro)
+        if self.download_atual is estado:
+            self.arquivo_download = None
+            self.rotulo_download.set_text(f"Falha no download: {erro}")
+            self.rotulo_download.set_tooltip_text(str(erro))
+            self.progresso_download.hide()
+            self.botao_cancelar_download.hide()
+            self.botao_abrir_arquivo.hide()
+            self.botao_abrir_pasta.show()
+
+    def cancelar_download(self):
+        estado = self.download_atual
+        if estado is None or estado.get("concluido") or estado.get("falhou"):
+            return
+        try:
+            estado["download"].cancel()
+            self.rotulo_download.set_text(f"Cancelando {estado.get('nome') or 'download'}…")
+            self.botao_cancelar_download.hide()
+        except Exception as erro:
+            self.rotulo_download.set_text(f"Falha ao cancelar: {erro}")
+
+    def abrir_arquivo_download(self):
+        caminho = self.arquivo_download
+        if not caminho and self.download_atual is not None:
+            caminho = self.download_atual.get("destino")
+        if not caminho or not os.path.exists(caminho):
+            self.rotulo_download.set_text("Arquivo baixado não encontrado.")
+            return False
+        try:
+            Gio.AppInfo.launch_default_for_uri(
+                Gio.File.new_for_path(caminho).get_uri(), None)
+            return True
+        except (GLib.Error, OSError) as erro:
+            self.rotulo_download.set_text(f"Não foi possível abrir o arquivo: {erro}")
+            return False
+
+    def abrir_pasta_download(self):
+        caminho = self.arquivo_download
+        if not caminho and self.download_atual is not None:
+            caminho = self.download_atual.get("destino")
+        pasta = os.path.dirname(caminho) if caminho else DIR_DOWNLOADS
+        os.makedirs(pasta, exist_ok=True)
+        if not abrir_no_luno_files(pasta):
+            self.rotulo_download.set_text("Não foi possível abrir a pasta de downloads.")
+            return False
+        return True
+
+    def _ao_destruir(self, *_):
+        self._destruindo = True
+        if self.contexto is not None and self._id_download is not None:
+            try:
+                self.contexto.disconnect(self._id_download)
+            except Exception:
+                pass
+            self._id_download = None
+        for aba in list(self.abas):
+            aba.fechada = True
+            try:
+                aba.view.stop_loading()
+            except Exception:
+                pass
+
+
+def main(argv=None):
+    preparar_estilo()
+    argumentos = list(sys.argv[1:] if argv is None else argv)
+    janela = Navegador(argumentos)
+    janela.connect("destroy", Gtk.main_quit)
+    if not janela.get_visible():
+        janela.show_all()
+    Gtk.main()
+    return janela
+
+
+if __name__ == "__main__":
+    main()

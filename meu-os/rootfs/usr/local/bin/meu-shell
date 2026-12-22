@@ -50,6 +50,7 @@ MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
 
 DOCK_APPS = (
     ("Arquivos", "system-file-manager", ["luno-files"]),
+    ("Navegador", "applications-internet", ["luno-browser"]),
     ("Terminal", "utilities-terminal", ["luno-terminal"]),
     ("Ajustes", "preferences-system", ["luno-settings"]),
     ("Tarefas", "applications-task-manager", ["luno-tasks"]),

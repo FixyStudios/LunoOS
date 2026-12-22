@@ -4,9 +4,9 @@ Bem-vindo à documentação do **LunoOS**, uma distribuição Linux customizada,
 gerada via GitHub Actions (`meu-os/build.sh`) e disponível como `lunoos.iso` na aba
 **Releases** (tag `latest`).
 
-LunoOS usa **Python 3 + GTK 3 + Openbox** — sem Electron, sem Node.js. Feito para leigos
-(interface limpa, sem terminal) e para desenvolvedores (consumo baixo, tiling, ferramentas
-dev nativas).
+LunoOS usa **Python 3 + GTK 3 + Openbox** (com WebKit2GTK nativo no Luno Browser) — sem
+Electron, sem Node.js. Feito para leigos (interface limpa, sem terminal) e para
+desenvolvedores (consumo baixo, tiling, ferramentas dev nativas).
 
 ---
 
@@ -28,7 +28,7 @@ dev nativas).
    qemu-system-x86_64 -m 2048 -cdrom lunoos.iso \
      -device usb-tablet -device intel-hda -device hda-duplex
    ```
-3. Acesse `Super+Enter` (terminal) ou `Ctrl+Shift+Esc` (Luno Tasks).
+3. Acesse `Super+Enter` (terminal), o **Navegador** na dock ou `Ctrl+Shift+Esc` (Luno Tasks).
 
 ---
 
@@ -36,7 +36,7 @@ dev nativas).
 
 - **Shell** (`meu-shell`): dock flutuante, relógio, status de rede/som, papel de parede.
 - **Ponteiro** (`luno-ponteiro`): anel de localização, Hot Corners, Menu Iniciar, Controles Rápidos.
-- **Apps nativos**: Files, Code, Edit, Media, Terminal, Settings, Tasks (e próximos: Browser, Store).
+- **Apps nativos**: Files, Browser, Code, Edit, Media, Terminal, Settings, Tasks (próximo: Store).
 - **Lib compartilhada** (`luno_comum.py`): CSS GTK 3 + helpers.
 
 ---

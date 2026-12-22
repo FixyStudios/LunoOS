@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Luno Browser
+Comment=Navegador web leve e nativo do LunoOS (GTK 3 + WebKit2GTK)
+Exec=luno-browser %U
+Icon=applications-internet
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Keywords=navegador;browser;web;internet;pesquisa;busca;site;pagina;página;favoritos;downloads;
+StartupNotify=false

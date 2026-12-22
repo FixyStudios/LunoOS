@@ -7,7 +7,7 @@
 - Correção de bug -> PATCH; nova feature/aba/tela -> MINOR; breaking change na interface -> MAJOR.
 
 ## 2. Stack obrigatória (leve, sem Electron)
-- Somente Python 3 + GTK 3 + Openbox + Xorg. NÃO usar Electron, Node.js ou webviews.
+- Somente Python 3 + GTK 3 + Openbox + Xorg. NÃO usar Electron, Node.js ou frameworks pesados. Exceção controlada: WebKit2GTK nativo (`gir1.2-webkit2-4.1` / `libwebkit2gtk-4.1-0`) apenas no Luno Browser.
 - Identidade visual: #1b1730 / #2a2447 / #f2b134 (ver luno_comum.py).
 - Validar toda alteração Python com `python3 -m py_compile` antes do git push.
 - Adicionar pacotes Debian correspondentes em meu-os/config/packages.list (nomes Debian, não Arch).

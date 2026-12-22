@@ -160,7 +160,7 @@ LUGARES = [
 ]
 
 class Arquivos(Gtk.Window):
-    def __init__(self):
+    def __init__(self, pasta_inicial=None):
         super().__init__(title="Luno Files", default_width=860, default_height=540)
         for p in [CASA] + [c for _, c, _ in LUGARES if c != "/home"] + [INFO]:
             os.makedirs(p, exist_ok=True)
@@ -230,7 +230,12 @@ menu separator { background-color: #4a4079; }
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
         self.show_all()
-        self.ir(CASA)
+        inicial = CASA
+        if pasta_inicial:
+            candidato = os.path.abspath(os.path.expanduser(str(pasta_inicial)))
+            if os.path.isdir(candidato):
+                inicial = candidato
+        self.ir(inicial)
 
     def tecla(self, _, e):
         acao = {Gdk.KEY_Delete: self.excluir, Gdk.KEY_F2: self.renomear,
@@ -510,6 +515,16 @@ menu separator { background-color: #4a4079; }
         GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, lambda *_: None)
         return True
 
+def _pasta_argumento():
+    for arg in sys.argv[1:]:
+        if not arg or arg.startswith("-"):
+            continue
+        caminho = os.path.abspath(os.path.expanduser(arg))
+        if os.path.isdir(caminho):
+            return caminho
+    return None
+
+
 estilo("luno-files")
-Arquivos().connect("destroy", Gtk.main_quit)
+Arquivos(_pasta_argumento()).connect("destroy", Gtk.main_quit)
 Gtk.main()
