@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LunoOS - localizar ponteiro, cantos ativos, menu e controles."""
+"""LunoOS - localizar ponteiro, cantos ativos, menu iniciar e controles rápidos."""
 import ctypes
 import json
 import math
@@ -13,28 +13,36 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+sys.path.insert(0, "/usr/local/lib/lunoos")
+from luno_comum import estilo, secao, card, botao
+
 ARQ = os.path.expanduser("~/.config/luno/ponteiro.json")
-TAMANHOS = {24: "Normal", 32: "Grande", 48: "Enorme"}
+TAMANHOS = {24: "Normal (24)", 32: "Grande (32)", 48: "Enorme (48)"}
 CORES = {"Amarelo": "#f2b134", "Coral": "#ff6b6b",
          "Verde": "#4cd9a0", "Azul": "#5aa9ff"}
-PADRAO = {"tamanho": 24, "cor": "#f2b134", "ctrl": True, "agitar": True}
+PADRAO = {"tamanho": 24, "cor": "#f2b134", "ctrl": True, "agitar": True,
+          "cantos": True}
 APPS_LUNO = (
-    ("Luno Files", ("luno-files",)),
-    ("Luno Terminal", ("luno-terminal",)),
-    ("Luno Settings", ("luno-settings",)),
+    ("Luno Files", ("luno-files",), "system-file-manager"),
+    ("Luno Terminal", ("luno-terminal",), "utilities-terminal"),
+    ("Luno Settings", ("luno-settings",), "preferences-system"),
+    ("Luno Tasks", ("luno-tasks",), "applications-task-manager"),
 )
 
 CSS = b"""
 .luno { background-color: #2a2447; color: #edeaf6; font-family: Cantarell;
-        border: 1px solid #4a4079; }
+        border: 1px solid #4a4079; border-radius: 14px; }
 .luno button { background: #3a3261; color: #edeaf6; border: 2px solid transparent;
-        border-radius: 8px; padding: 8px 12px; box-shadow: none; text-shadow: none; }
+        border-radius: 10px; padding: 10px 16px; min-height: 42px;
+        box-shadow: none; text-shadow: none; font-size: 13px; font-weight: 600; }
 .luno button:hover { background: #4a4079; }
-.luno button:focus { border-color: #edeaf6; }
+.luno button:focus { border-color: #f2b134; }
 .luno button:checked, .luno button.confirmar { background: #f2b134; color: #1b1730; }
-.luno .titulo { font-size: 20px; font-weight: 800; }
+.luno .titulo { font-size: 21px; font-weight: 800; color: #f2b134; }
+.luno .subtitulo { font-size: 13px; color: #b9b2d6; margin-bottom: 8px; }
+.luno entry { font-size: 13px; }
+.luno scale slider { min-width: 16px; min-height: 16px; }
 """
-
 
 def carregar():
     cfg = dict(PADRAO)
@@ -80,7 +88,7 @@ def mao(botao):
     return botao
 
 
-def botao(caixa, texto, acao):
+def botao_ponteiro(caixa, texto, acao):
     b = mao(Gtk.Button(label=texto))
     b.connect("clicked", acao)
     caixa.pack_start(b, False, False, 0)
@@ -154,11 +162,15 @@ class Painel(Gtk.Window):
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
         self.get_style_context().add_class("luno")
         self.caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
-                             spacing=8, margin=16)
+                             spacing=10, margin=20)
         self.add(self.caixa)
         rotulo = Gtk.Label(label=titulo, xalign=0)
         rotulo.get_style_context().add_class("titulo")
         self.caixa.pack_start(rotulo, False, False, 0)
+        subtitulo = Gtk.Label(label="", xalign=0)
+        subtitulo.get_style_context().add_class("subtitulo")
+        self.caixa.pack_start(subtitulo, False, False, 0)
+        self.subtitulo = subtitulo
         self.connect("delete-event", lambda *_: self.hide() or True)
         self.connect("focus-out-event", lambda *_: self.hide())
         self.connect("key-press-event", self.tecla)
@@ -168,7 +180,7 @@ class Painel(Gtk.Window):
             self.hide()
 
     def linha(self):
-        caixa = Gtk.Box(spacing=6)
+        caixa = Gtk.Box(spacing=10)
         self.caixa.pack_start(caixa, False, False, 0)
         return caixa
 
@@ -177,10 +189,10 @@ class Painel(Gtk.Window):
         self.caixa.show_all()
         area = monitor_principal()
         _, natural = self.get_preferred_size()
-        largura = max(natural.width, 300)
-        x = area.x + area.width - largura - 8 if self.direita else area.x + 8
+        largura = max(natural.width, 320)
+        x = area.x + area.width - largura - 12 if self.direita else area.x + 12
         self.set_size_request(largura, -1)
-        self.move(x, area.y + 8)
+        self.move(x, area.y + 12)
         self.present_with_time(Gtk.get_current_event_time())
 
     def atualizar(self):
@@ -189,17 +201,25 @@ class Painel(Gtk.Window):
 
 class Menu(Painel):
     def __init__(self):
-        super().__init__("Menu", direita=False)
-        self.apps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        for nome, cmd in APPS_LUNO:
-            botao(self.apps, nome, lambda _, c=cmd: self.rodar(*c))
-        rolagem = Gtk.ScrolledWindow(min_content_height=300)
+        super().__init__("Iniciar", direita=False)
+        self.subtitulo.set_text("Busque aplicativos e atalhos rápidos")
+        busca = Gtk.Entry(placeholder_text="Buscar aplicativos…", hexpand=True)
+        busca.connect("activate", self._buscar_enter)
+        self.caixa.pack_start(busca, False, False, 0)
+        self.busca = busca
+
+        rolagem = Gtk.ScrolledWindow(min_content_height=320)
+        rolagem.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.apps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         rolagem.add(self.apps)
         self.caixa.pack_start(rolagem, True, True, 0)
+
+        secao(self.caixa, "Sistema")
         energia = self.linha()
         self.confirmaveis = []
         for texto, comando in (("Reiniciar", "reboot"), ("Desligar", "poweroff")):
-            b = botao(energia, texto, lambda w, c=comando: self.confirmar(w, c))
+            b = botao_ponteiro(energia, texto,
+                               lambda w, c=comando: self.confirmar(w, c))
             self.confirmaveis.append((b, texto))
 
     def confirmar(self, b, comando):
@@ -209,20 +229,48 @@ class Menu(Painel):
         b.set_label(f"Confirmar: {b.get_label().lower()}")
         b.get_style_context().add_class("confirmar")
 
+    def _buscar_enter(self, e):
+        termo = e.get_text().strip().lower()
+        if not termo:
+            self.atualizar()
+            return
+        for filho in self.apps.get_children():
+            filho.hide()
+            label = filho.get_label() if isinstance(filho, Gtk.Button) else ""
+            if termo in label.lower():
+                filho.show()
+
     def atualizar(self):
         for b, texto in self.confirmaveis:
             b.set_label(texto)
             b.get_style_context().remove_class("confirmar")
-        for filho in list(self.apps.get_children())[len(APPS_LUNO):]:
+        for filho in list(self.apps.get_children()):
             filho.destroy()
-        proprios = {"luno-files", "luno-terminal", "luno-settings"}
+        proprios = {cmd[0] for _, cmd, _ in APPS_LUNO}
         instalados = sorted(
             (a for a in Gio.AppInfo.get_all()
              if a.should_show() and os.path.basename(a.get_executable() or "") not in proprios),
             key=lambda a: a.get_display_name().lower())
+        for nome, cmd, icone in APPS_LUNO:
+            self._card_app(nome, icone, lambda _, c=cmd: self.rodar(*c))
         for app in instalados:
-            botao(self.apps, app.get_display_name(),
-                  lambda _, a=app: (self.hide(), a.launch([], None)))
+            self._card_app(app.get_display_name(),
+                           app.get_icon() and None or None,
+                           lambda _, a=app: (self.hide(), a.launch([], None)))
+        self.apps.show_all()
+        self.busca.set_text("")
+        self.busca.grab_focus()
+
+    def _card_app(self, nome, icone, acao):
+        linha = Gtk.Box(spacing=14, margin_top=4, margin_bottom=4)
+        img = Gtk.Image.new_from_icon_name(icone or "application-x-executable",
+                                           Gtk.IconSize.MENU)
+        linha.pack_start(img, False, False, 0)
+        b = Gtk.Button(label=nome)
+        b.connect("clicked", acao)
+        b.get_style_context().add_class("plano")
+        linha.pack_start(b, True, True, 0)
+        self.apps.pack_start(linha, False, False, 0)
 
     def rodar(self, *cmd):
         self.hide()
@@ -231,35 +279,48 @@ class Menu(Painel):
 
 class Controles(Painel):
     def __init__(self, cfg):
-        super().__init__("Controles", direita=True)
+        super().__init__("Controles Rápidos", direita=True)
         self.cfg = cfg
         self.montando = True
         self.opcoes = []
 
+        secao(self.caixa, "Áudio")
         som = self.linha()
-        botao(som, "Volume −", lambda _: self.som("set-volume", "5%-"))
-        botao(som, "Volume +", lambda _: self.som("set-volume", "5%+"))
-        botao(som, "Mudo", lambda _: self.som("set-mute", "toggle"))
+        botao_ponteiro(som, "Volume −", lambda _: self.som("set-volume", "5%-"))
+        botao_ponteiro(som, "Volume +", lambda _: self.som("set-volume", "5%+"))
+        botao_ponteiro(som, "Mudo", lambda _: self.som("set-mute", "toggle"))
         self.estado = Gtk.Label(xalign=0)
         self.caixa.pack_start(self.estado, False, False, 0)
 
-        self.caixa.pack_start(Gtk.Label(label="Tamanho do ponteiro", xalign=0),
+        secao(self.caixa, "Ponteiro")
+        self.caixa.pack_start(Gtk.Label(label="Tamanho do cursor", xalign=0),
                               False, False, 0)
         self.grupo(self.linha(), "tamanho", TAMANHOS.items())
-        self.caixa.pack_start(Gtk.Label(label="Cor do destaque", xalign=0),
+        self.caixa.pack_start(Gtk.Label(label="Cor do anel", xalign=0),
                               False, False, 0)
         self.grupo(self.linha(), "cor", ((v, n) for n, v in CORES.items()))
 
+        secao(self.caixa, "Comportamento")
         for chave, texto in (("ctrl", "Localizar ao tocar em Ctrl"),
-                             ("agitar", "Localizar ao agitar o mouse")):
+                             ("agitar", "Localizar ao agitar o mouse"),
+                             ("cantos", "Ativar cantos ativos")):
             linha = self.linha()
             linha.pack_start(Gtk.Label(label=texto, xalign=0), True, True, 0)
             chavinha = mao_switch(Gtk.Switch(active=cfg[chave]))
             chavinha.connect("notify::active", self.alternar, chave)
             linha.pack_end(chavinha, False, False, 0)
-        self.caixa.pack_start(Gtk.Label(label="Aplicativos", xalign=0), False, False, 0)
-        for nome, cmd in APPS_LUNO:
-            botao(self.caixa, nome, lambda _, c=cmd: (self.hide(), abrir(*c)))
+
+        secao(self.caixa, "Aplicativos")
+        for nome, cmd, _ in APPS_LUNO:
+            botao_ponteiro(self.caixa, nome,
+                           lambda _, c=cmd: (self.hide(), abrir(*c)))
+
+        secao(self.caixa, "Utilitários")
+        util = self.linha()
+        botao_ponteiro(util, "Gerenciador de Tarefas",
+                       lambda _: (self.hide(), abrir("luno-tasks")))
+        botao_ponteiro(util, "Luno Files",
+                       lambda _: (self.hide(), abrir("luno-files")))
         self.montando = False
 
     def grupo(self, caixa, chave, opcoes):
@@ -342,7 +403,7 @@ class Vigia:
         self.dpy = self.x11.XOpenDisplay(None)
         self.rastro = []
         self.ctrl_desde, self.ctrl_sujo = None, False
-        self.canto_desde, self.armado = None, True
+        self.canto_desde, self.armado = None, self.cfg.get("cantos", True)
         GLib.timeout_add(30, self.tique)
 
     def fechar_fora(self, x, y):
@@ -371,6 +432,7 @@ class Vigia:
             self.cfg.update(carregar())
             if self.cfg["tamanho"] != antigo:
                 aplicar_tamanho(self.cfg["tamanho"])
+            self.armado = self.cfg.get("cantos", True)
 
     def tique(self):
         self.recarregar()
@@ -381,7 +443,8 @@ class Vigia:
         apertado = bool(mascara & self.BOTOES)
         self.ver_ctrl(agora, apertado, (x, y))
         self.ver_agito(agora, apertado, x, y)
-        self.ver_cantos(agora, apertado, x, y)
+        if self.cfg.get("cantos", True):
+            self.ver_cantos(agora, apertado, x, y)
         if apertado:
             self.fechar_fora(x, y)
         return True
@@ -427,7 +490,7 @@ class Vigia:
             if y > a.y + 30 or a.x + 30 < x < a.x + a.width - 30:
                 self.armado = True
             return
-        if apertado:  # clicar no canto (ex.: fechar janela) não abre nada
+        if apertado:
             self.armado = False
         if not self.armado:
             return
@@ -442,10 +505,12 @@ class Vigia:
 
 def main():
     GLib.set_prgname("luno-ponteiro")
-    estilo = Gtk.CssProvider()
-    estilo.load_from_data(CSS)
+    estilo("luno-ponteiro")
+    estilo_provider = Gtk.CssProvider()
+    estilo_provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(
-        Gdk.Screen.get_default(), estilo, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gdk.Screen.get_default(), estilo_provider,
+        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     vigia = Vigia()  # mantém a referência viva
     Gtk.main()
 

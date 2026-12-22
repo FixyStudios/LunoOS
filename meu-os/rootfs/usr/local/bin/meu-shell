@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LunoOS - Desktop Shell (etapa 1)."""
+"""LunoOS - Desktop Shell (dock, papel de parede e status)."""
 import json
 import os
 import subprocess
@@ -11,37 +11,45 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
+sys.path.insert(0, "/usr/local/lib/lunoos")
+from luno_comum import estilo
+
 CSS = b"""
 window { background-color: #1b1730; color: #edeaf6; font-family: Cantarell; }
 #hora { font-size: 132px; font-weight: 800; color: #f2b134; }
-#data { font-size: 26px; }
-#status { font-size: 16px; color: #b9b2d6; }
+#data { font-size: 26px; color: #b9b2d6; }
+#status { font-size: 15px; color: #b9b2d6; }
 #dock {
-    background-color: #2a2447; padding: 10px 14px; border-radius: 22px;
+    background-color: #2a2447; padding: 12px 18px; border-radius: 26px;
     border: 1px solid #4a4079;
 }
 #dock button {
     background: #3a3261; color: #edeaf6; border: 2px solid transparent;
-    border-radius: 12px; padding: 8px 12px; box-shadow: none; text-shadow: none;
+    border-radius: 14px; padding: 10px 14px; box-shadow: none; text-shadow: none;
 }
-#dock button.atalho { border-radius: 16px; padding: 8px 10px; min-width: 78px; }
-#dock button.atalho label { font-size: 12px; }
+#dock button.atalho { border-radius: 18px; padding: 10px 12px; min-width: 86px; }
+#dock button.atalho label { font-size: 12px; font-weight: 600; }
 #dock button:hover { background: #4a4079; }
 #dock button:focus { border-color: #f2b134; }
+#dock button.ativo { border-color: #f2b134; background: #463a77; }
 #dock button.confirmar { background: #f2b134; color: #1b1730; }
-button {
-    background: #3a3261; color: #edeaf6; border: 2px solid transparent;
-    border-radius: 8px; padding: 10px 18px; box-shadow: none; text-shadow: none;
+#badge {
+    background: #241f3d; color: #f2b134; border: 1px solid #4a4079;
+    border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 700;
 }
-button:hover { background: #4a4079; }
-button:focus { border-color: #f2b134; }
-button.confirmar { background: #f2b134; color: #1b1730; }
 """
 
 DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
         "sexta-feira", "sábado", "domingo"]
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
          "agosto", "setembro", "outubro", "novembro", "dezembro"]
+
+DOCK_APPS = (
+    ("Arquivos", "Luno Files", "system-file-manager", ["luno-files"]),
+    ("Terminal", "Luno Terminal", "utilities-terminal", ["luno-terminal"]),
+    ("Ajustes", "Luno Settings", "preferences-system", ["luno-settings"]),
+    ("Tarefas", "Luno Tasks", "applications-task-manager", ["luno-tasks"]),
+)
 
 
 def saida(*cmd):
@@ -58,7 +66,6 @@ def abrir(*cmd):
     except OSError as erro:
         print(f"Falha ao abrir {cmd[0]}: {erro}", flush=True)
         return
-    # Recolhe o processo quando terminar
     GLib.child_watch_add(GLib.PRIORITY_DEFAULT, processo.pid, lambda *_: None)
 
 
@@ -79,10 +86,13 @@ def estado_som():
     return f"Volume {round(float(partes[1]) * 100)}%"
 
 
+def app_rodando(executavel):
+    return bool(saida("pgrep", "-x", executavel))
+
+
 class Shell(Gtk.Window):
     def __init__(self):
         super().__init__(title="Luno Shell")
-        # Janela do tipo "desktop": sem borda e sempre atrás dos aplicativos
         self.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
         self.set_decorated(False)
         self.connect("delete-event", lambda *_: True)
@@ -100,16 +110,17 @@ class Shell(Gtk.Window):
         for rotulo in (self.hora, self.data, self.status):
             raiz.pack_start(rotulo, False, False, 0)
 
-        dock = Gtk.Box(name="dock", spacing=8, halign=Gtk.Align.CENTER)
+        self.badge = Gtk.Label(name="badge", xalign=0)
+        raiz.pack_start(self.badge, False, False, 0)
+
+        dock = Gtk.Box(name="dock", spacing=10, halign=Gtk.Align.CENTER)
         raiz.pack_end(dock, False, False, 0)
 
-        for texto, dica, icone, cmd in (
-                ("Arquivos", "Luno Files", "system-file-manager", ["luno-files"]),
-                ("Terminal", "Luno Terminal", "utilities-terminal", ["luno-terminal"]),
-                ("Ajustes", "Luno Settings", "preferences-system", ["luno-settings"])):
-            self.atalho(dock, texto, dica, icone, cmd)
+        self.botoes = {}
+        for texto, dica, icone, cmd in DOCK_APPS:
+            self.botoes[cmd[0]] = self.atalho(dock, texto, dica, icone, cmd)
         dock.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL),
-                        False, False, 4)
+                        False, False, 8)
         self.botao(dock, "Wi-Fi", lambda _: abrir("luno-settings", "--rede"))
         self.botao(dock, "Volume −", lambda _: self.volume("set-volume", "5%-"))
         self.botao(dock, "Volume +", lambda _: self.volume("set-volume", "5%+"))
@@ -129,6 +140,7 @@ class Shell(Gtk.Window):
         self.atualizar_status()
         GLib.timeout_add_seconds(1, self.atualizar_relogio)
         GLib.timeout_add_seconds(5, self.atualizar_status)
+        GLib.timeout_add_seconds(2, self.atualizar_indicadores)
 
     def ver_fundo(self):
         arq = os.path.expanduser("~/.config/luno/aparencia.json")
@@ -169,7 +181,8 @@ class Shell(Gtk.Window):
                     round(self.imagem.get_height() * e), GdkPixbuf.InterpType.BILINEAR)
                 self.escalada = ((w, h), pix)
             pix = self.escalada[1]
-            Gdk.cairo_set_source_pixbuf(c, pix, (w - pix.get_width()) / 2, (h - pix.get_height()) / 2)
+            Gdk.cairo_set_source_pixbuf(c, pix, (w - pix.get_width()) / 2,
+                                        (h - pix.get_height()) / 2)
             c.paint()
         return False
 
@@ -177,9 +190,9 @@ class Shell(Gtk.Window):
         """Atalho fixo da dock: ícone em cima e o nome do aplicativo."""
         b = Gtk.Button(tooltip_text=dica)
         b.get_style_context().add_class("atalho")
-        miolo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        miolo.pack_start(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.DND),
-                         False, False, 0)
+        miolo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        img = Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.DND)
+        miolo.pack_start(img, False, False, 0)
         miolo.pack_start(Gtk.Label(label=texto), False, False, 0)
         b.add(miolo)
         b.connect("realize", lambda w: w.get_event_window().set_cursor(
@@ -230,21 +243,35 @@ class Shell(Gtk.Window):
         agora = time.localtime()
         self.hora.set_text(time.strftime("%H:%M", agora))
         self.data.set_text(
-            f"{DIAS[agora.tm_wday]}, {agora.tm_mday} de {MESES[agora.tm_mon - 1]}")
+            f"{DIAS[agora.tm_wday]}, {agora.tm_mday} de {MESES[agora.tm_mon - 1]} de {agora.tm_year}")
         return True
 
     def atualizar_status(self):
-        self.status.set_text(f"{estado_rede()}\n{estado_som()}")
+        self.status.set_text(f"{estado_rede()}   ·   {estado_som()}")
+        return True
+
+    def atualizar_indicadores(self):
+        """Marca na dock os aplicativos que estão em execução."""
+        for nome, b in self.botoes.items():
+            ativo = app_rodando(nome)
+            ctx = b.get_style_context()
+            if ativo:
+                ctx.add_class("ativo")
+            else:
+                ctx.remove_class("ativo")
+        rede, som = estado_rede(), estado_som()
+        self.badge.set_text(f"{rede}   |   {som}")
         return True
 
 
 def main():
     GLib.set_prgname("meu-shell")
-    Gtk.Settings.get_default().set_property("gtk-icon-theme-name", "Adwaita")
-    estilo = Gtk.CssProvider()
-    estilo.load_from_data(CSS)
+    estilo("meu-shell")
+    estilo_provider = Gtk.CssProvider()
+    estilo_provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(
-        Gdk.Screen.get_default(), estilo, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gdk.Screen.get_default(), estilo_provider,
+        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     Shell().show_all()
     Gtk.main()
 

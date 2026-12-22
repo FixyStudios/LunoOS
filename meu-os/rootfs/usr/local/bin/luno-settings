@@ -1,18 +1,34 @@
 #!/usr/bin/env python3
-import json, math, os, re, sys
+import json, math, os, re, sys, subprocess
 sys.path.insert(0, "/usr/local/lib/lunoos")
 from luno_comum import *
 import psutil
 
-FUNDOS = {"Noite": ["#1b1730", "#1b1730"], "Aurora": ["#1b1730", "#46306e"],
-          "Oceano": ["#0d1b2a", "#1b5066"], "Brasa": ["#1b1730", "#6b2f3a"]}
+FUNDOS = {
+    "Noite": ["#1b1730", "#1b1730"],
+    "Aurora": ["#1b1730", "#46306e"],
+    "Oceano": ["#0d1b2a", "#1b5066"],
+    "Brasa": ["#1b1730", "#6b2f3a"],
+    "Nevoa": ["#2a2447", "#3a3261"],
+}
+ATALHOS = [
+    ("Super + Enter", "Abrir o Luno Terminal"),
+    ("Super + E", "Abrir o Luno Files"),
+    ("Ctrl + Shift + Esc", "Abrir o Luno Tasks (Gerenciador de Tarefas)"),
+    ("Super + Canto Esquerdo", "Abrir o Menu Iniciar"),
+    ("Super + Canto Direito", "Abrir os Controles Rápidos"),
+    ("Ctrl (toque curto)", "Localizar o ponteiro na tela"),
+    ("Agitar o mouse", "Localizar o ponteiro na tela"),
+    ("Alt + F4", "Fechar a janela ativa"),
+    ("Alt + Tab", "Alternar entre janelas"),
+]
 
 def pagina():
     return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20)
 
 def campo(p, texto, widget):
     h = Gtk.Box(spacing=12)
-    h.pack_start(Gtk.Label(label=texto, xalign=0, width_chars=18), False, False, 0)
+    h.pack_start(Gtk.Label(label=texto, xalign=0, width_chars=20), False, False, 0)
     h.pack_start(widget, True, True, 0)
     p.pack_start(h, False, False, 0)
     return widget
@@ -25,39 +41,147 @@ def combo(itens, ativo=None):
         c.set_active_id(str(ativo))
     return c
 
-def aparencia():
-    p, cfg = pagina(), ler("ponteiro.json")
-    tam = campo(p, "Tamanho do ponteiro", combo(
-        ((24, "Normal (24)"), (32, "Grande (32)"), (48, "Enorme (48)")), cfg.get("tamanho", 24)))
+# ---------------------------------------------------------------- aparência
+def aparencia(janela):
+    p = pagina()
+    cfg = ler("ponteiro.json")
+
+    secao(p, "Aparência")
+    ativo = next((n for n, cores in FUNDOS.items()
+                  if cores == ler("aparencia.json").get("cores")
+                  and not ler("aparencia.json").get("imagem")), None)
+    fundo = campo(p, "Fundo em degradê", combo(((n, n) for n in FUNDOS), ativo))
+    def trocar_fundo(c):
+        cid = c.get_active_id()
+        if cid:
+            gravar("aparencia.json", cores=FUNDOS[cid], imagem=None)
+    fundo.connect("changed", trocar_fundo)
+
+    img = campo(p, "Imagem de fundo", Gtk.FileChooserButton(title="Escolher imagem"))
+    filtro = Gtk.FileFilter(); filtro.set_name("Imagens"); filtro.add_pixbuf_formats()
+    img.add_filter(filtro)
+    img.set_current_folder(os.path.expanduser("~/Imagens"))
+    img.connect("file-set", lambda b: gravar("aparencia.json",
+                                             imagem=b.get_filename()))
+
+    secao(p, "Ponteiro")
+    tam = campo(p, "Tamanho do cursor", combo(
+        ((24, "Normal (24)"), (32, "Grande (32)"), (48, "Enorme (48)")),
+        cfg.get("tamanho", 24)))
     tam.connect("changed", lambda c: gravar("ponteiro.json", tamanho=int(c.get_active_id())))
-    rgba = Gdk.RGBA()
-    rgba.parse(cfg.get("cor", "#f2b134"))
+
+    rgba = Gdk.RGBA(); rgba.parse(cfg.get("cor", "#f2b134"))
     anel = campo(p, "Cor do anel", Gtk.ColorButton(rgba=rgba))
     def mudar_cor(b):
         c = b.get_rgba()
-        gravar("ponteiro.json", cor="#%02x%02x%02x" % tuple(round(v * 255) for v in (c.red, c.green, c.blue)))
+        gravar("ponteiro.json", cor="#%02x%02x%02x" % tuple(round(v * 255)
+               for v in (c.red, c.green, c.blue)))
     anel.connect("color-set", mudar_cor)
-    apar = ler("aparencia.json")
-    ativo = next((n for n, cores in FUNDOS.items()
-                  if cores == apar.get("cores") and not apar.get("imagem")), None)
-    fundo = campo(p, "Fundo em degradê", combo(((n, n) for n in FUNDOS), ativo))
-    fundo.connect("changed", lambda c: c.get_active_id() and gravar(
-        "aparencia.json", cores=FUNDOS[c.get_active_id()], imagem=None))
-    img = campo(p, "Imagem de fundo", Gtk.FileChooserButton(title="Escolher imagem"))
-    filtro = Gtk.FileFilter()
-    filtro.set_name("Imagens")
-    filtro.add_pixbuf_formats()
-    img.add_filter(filtro)
-    img.set_current_folder(os.path.expanduser("~/Imagens"))
-    img.connect("file-set", lambda b: gravar("aparencia.json", imagem=b.get_filename()))
+
+    cantos = campo(p, "Cantos ativos (Hot Corners)",
+                   Gtk.Switch(active=cfg.get("cantos", True)))
+    cantos.connect("notify::active",
+                   lambda w, _: gravar("ponteiro.json", cantos=w.get_active()))
     return p
 
-def rede(janela):
+# ---------------------------------------------------------------- tela & energia
+def tela_energia(janela):
     p = pagina()
+    secao(p, "Resolução da tela")
+
+    def modos_xrandr():
+        ok, texto = rodar("xrandr", "--query", t=5)
+        if not ok:
+            return []
+        saidas, atual, modo_atual = [], None, None
+        cur = None
+        for linha in texto.splitlines():
+            if linha.startswith(" "):
+                partes = linha.split()
+                if partes and partes[0].replace(".", "", 1).isdigit():
+                    saídas_local = (cur or {})
+                    saídas_local.setdefault("modos", []).append(partes[0])
+                    if "*" in partes:
+                        modo_atual = partes[0]
+                    continue
+                continue
+            partes = linha.split()
+            if len(partes) >= 2 and partes[1] == "connected":
+                cur = {"nome": partes[0], "modos": []}
+                saídas.append(cur)
+                if "primary" in linha or " connected" in linha:
+                    atual = partes[0]
+        return saídas, atual, modo_atual
+
+    resultado = {}
+    def preencher(res):
+        ok, texto = res
+        for w in list(resultado.values()):
+            w.destroy()
+        resultado.clear()
+        if not ok:
+            p.pack_start(Gtk.Label(label="xrandr não disponível.", xalign=0),
+                         False, False, 0)
+            return
+        saídas, atual, modo_atual = [], None, None
+        cur = None
+        for linha in texto.splitlines():
+            if linha.startswith(" ") and cur:
+                partes = linha.split()
+                if partes and partes[0][0].isdigit():
+                    cur["modos"].append(partes[0])
+                    if "*" in partes:
+                        modo_atual = partes[0]
+                continue
+            partes = linha.split()
+            if len(partes) >= 2 and partes[1] == "connected":
+                cur = {"nome": partes[0], "modos": []}
+                saídas.append(cur)
+                if "primary" in linha:
+                    atual = partes[0]
+        if not saídas:
+            p.pack_start(Gtk.Label(label="Nenhuma tela detectada.", xalign=0),
+                         False, False, 0)
+            return
+        alvo = atual or saídas[0]["nome"]
+        modos = cur_modos = [s["modos"] for s in saídas if s["nome"] == alvo]
+        modos = modos[0] if modos else [modo_atual or "1920x1080"]
+        lbl = Gtk.Label(label=f"Tela: {alvo}", xalign=0)
+        p.pack_start(lbl, False, False, 0)
+        resultado["lbl"] = lbl
+        c = campo(p, "Resolução", combo(((m, m) for m in modos), modo_atual))
+        resultado["combo"] = c
+        def aplicar_res(_):
+            cid = c.get_active_id()
+            if cid:
+                rodar("xrandr", "--output", alvo, "--mode", cid, t=10)
+                aviso(janela, f"Resolução aplicada: {cid}")
+        c.connect("changed", aplicar_res)
+
+    em_fundo(lambda: rodar("xrandr", "--query", t=5), preencher)
+
+    secao(p, "Economia de energia")
+    desc = Gtk.Label(label="Tempo de inatividade antes de desligar a tela (0 = nunca):",
+                     xalign=0, wrap=True)
+    p.pack_start(desc, False, False, 0)
+    tempo = Gtk.SpinButton.new_with_range(0, 3600, 60)
+    tempo.set_value(0)
+    p.pack_start(tempo, False, False, 0)
+    def aplicar_tempo(_):
+        seg = int(tempo.get_value())
+        rodar("xset", "s", str(seg), t=5)
+        rodar("xset", "dpms", str(seg), str(seg), str(seg), t=5)
+    tempo.connect("value-changed", aplicar_tempo)
+    return p
+
+# ---------------------------------------------------------------- rede & bluetooth
+def rede_bluetooth(janela):
+    p = pagina()
+    secao(p, "Wi-Fi (nmcli)")
     estado = Gtk.Label(xalign=0, wrap=True)
     lista = Gtk.ListBox()
-    rol = Gtk.ScrolledWindow()
-    rol.add(lista)
+    rol = Gtk.ScrolledWindow(); rol.add(lista)
+    rol.set_min_content_height(200)
     def mostrar(res):
         ok, texto = res
         for f in lista.get_children():
@@ -79,33 +203,112 @@ def rede(janela):
             lista.add(r)
         lista.show_all()
         estado.set_text(texto if not ok else
-                        "Clique duas vezes numa rede para conectar." if vistos else
-                        "Nenhuma rede Wi-Fi encontrada (no QEMU não há placa Wi-Fi).")
+                        "Clique numa rede para conectar." if vistos else
+                        "Nenhuma rede Wi-Fi encontrada.")
     def buscar():
         estado.set_text("Procurando redes…")
         em_fundo(lambda: rodar("nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID",
                                "device", "wifi", "list", "--rescan", "yes"), mostrar)
     def conectar(_, linha):
         nome, seg = linha.rede
-        senha = perguntar(janela, f"Senha de {nome} (vazio se já salva)", segredo=True) if seg else ""
+        senha = perguntar(janela, f"Senha de {nome} (vazio se já salva)",
+                          segredo=True) if seg else ""
         if senha is None:
             return
         estado.set_text(f"Conectando a {nome}…")
         cmd = ["nmcli", "device", "wifi", "connect", nome] + (["password", senha] if senha else [])
         def fim(res):
-            aviso(janela, f"Conectado a {nome}." if res[0] else f"Falha ao conectar: {res[1]}")
+            aviso(janela, f"Conectado a {nome}." if res[0] else f"Falha: {res[1]}")
             buscar()
         em_fundo(lambda: rodar(*cmd, t=60), fim)
     lista.set_activate_on_single_click(False)
     lista.connect("row-activated", conectar)
     p.pack_start(estado, False, False, 0)
     p.pack_start(rol, True, True, 0)
-    botao(p, "Procurar redes", buscar)
+    bbusca = botao(p, "Procurar redes", buscar)
+    p.pack_start(bbusca, False, False, 0)
     buscar()
+
+    secao(p, "Bluetooth (bluetoothctl)")
+    bt_estado = Gtk.Label(xalign=0)
+    bt_lista = Gtk.ListBox()
+    bt_rol = Gtk.ScrolledWindow(); bt_rol.add(bt_lista)
+    bt_rol.set_min_content_height(140)
+    def bt_cmd(cmds, entrada=""):
+        txt = "\n".join(cmds) + "\n"
+        try:
+            r = subprocess.run(["bluetoothctl"], input=txt, capture_output=True,
+                               text=True, timeout=15)
+            return r.returncode == 0, r.stdout
+        except (OSError, subprocess.SubprocessError) as e:
+            return False, str(e)
+    def bt_atualizar():
+        ok, out = bt_cmd(["show"])
+        ligado = "Powered: yes" in out
+        bt_estado.set_text(f"Bluetooth: {'ligado' if ligado else 'desligado'}")
+        for f in bt_lista.get_children():
+            f.destroy()
+        ok2, out2 = bt_cmd(["devices"])
+        if ok2:
+            for linha in out2.splitlines():
+                m = re.search(r"Device\s+([0-9A-F:]+)\s(.+)", linha)
+                if m:
+                    mac, nome = m.group(1), m.group(2)
+                    row = Gtk.ListBoxRow()
+                    h = Gtk.Box(spacing=10)
+                    h.pack_start(Gtk.Label(label=nome, xalign=0), True, True, 0)
+                    h.pack_start(Gtk.Label(label=mac, xalign=0), False, False, 0)
+                    bpar = Gtk.Button(label="Emparelhar")
+                    bpar.connect("clicked", lambda _, m=mac: bt_emparelhar(m))
+                    h.pack_end(bpar, False, False, 0)
+                    row.add(h)
+                    bt_lista.add(row)
+        bt_lista.show_all()
+    def bt_emparelhar(mac):
+        ok, out = bt_cmd(["agent on", "default-agent", "power on",
+                          f"pair {mac}", f"connect {mac}"])
+        aviso(janela, f"{mac}: {'ok' if ok else 'falhou'}\n{out[:300]}")
+        bt_atualizar()
+    def bt_toggle(_):
+        ok, out = bt_cmd(["power on"] if "desligado" in bt_estado.get_text()
+                         else ["power off"])
+        bt_atualizar()
+    bbt = botao(p, "Alternar Bluetooth", bt_toggle)
+    p.pack_start(bbt, False, False, 0)
+    p.pack_start(bt_estado, False, False, 0)
+    p.pack_start(bt_rol, True, True, 0)
+    GLib.timeout_add_seconds(5, bt_atualizar)
+    bt_atualizar()
     return p
 
-def som():
+# ---------------------------------------------------------------- som
+def som(janela):
     p = pagina()
+    secao(p, "Volume mestre")
+    escala = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 150, 1)
+    escala.set_value(100)
+    campo(p, "Volume", escala)
+    mudo = Gtk.Switch()
+    campo(p, "Mudo", mudo)
+    def atualizar_som():
+        ok, out = rodar("pactl", "get-sink-volume", "@DEFAULT_SINK@", t=5)
+        if ok:
+            m = re.search(r"(\d+)%", out)
+            if m:
+                escala.set_value(int(m.group(1)))
+        ok2, out2 = rodar("pactl", "get-sink-mute", "@DEFAULT_SINK@", t=5)
+        mudo.set_active("yes" in out2 if ok2 else False)
+        return True
+    def mexer_vol(e, *_):
+        rodar("pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{int(e.get_value())}%", t=5)
+    def mexer_mudo(w, _):
+        rodar("pactl", "set-sink-mute", "@DEFAULT_SINK@",
+              "toggle" if w.get_active() else "0", t=5)
+    escala.connect("value-changed", mexer_vol)
+    mudo.connect("notify::active", mexer_mudo)
+    GLib.timeout_add_seconds(2, atualizar_som)
+
+    secao(p, "Dispositivos")
     for tipo, titulo in (("sink", "Saída"), ("source", "Entrada")):
         ok, texto = rodar("pactl", "-f", "json", "list", tipo + "s", t=5)
         try:
@@ -113,24 +316,18 @@ def som():
         except ValueError:
             disp = []
         if not disp:
-            p.pack_start(Gtk.Label(label=f"{titulo}: nenhum dispositivo", xalign=0), False, False, 0)
+            p.pack_start(Gtk.Label(label=f"{titulo}: nenhum dispositivo", xalign=0),
+                         False, False, 0)
             continue
         padrao = rodar("pactl", f"get-default-{tipo}", t=5)[1]
-        c = campo(p, titulo, combo(((d["name"], d["description"]) for d in disp), padrao))
-        escala = campo(p, f"Volume ({titulo.lower()})", Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
-        def ler_volume(tipo=tipo, escala=escala):
-            achou = re.search(r"(\d+)%", rodar("pactl", f"get-{tipo}-volume", f"@DEFAULT_{tipo.upper()}@", t=5)[1])
-            if achou:
-                escala.set_value(int(achou[1]))
-        def trocar(c, tipo=tipo, atualizar=ler_volume):
+        c = campo(p, titulo, combo(((d["name"], d.get("description", d["name"]))
+                                    for d in disp), padrao))
+        def trocar(c, tipo=tipo):
             rodar("pactl", f"set-default-{tipo}", c.get_active_id(), t=5)
-            atualizar()
-        ler_volume()
         c.connect("changed", trocar)
-        escala.connect("value-changed", lambda e, tipo=tipo: rodar(
-            "pactl", f"set-{tipo}-volume", f"@DEFAULT_{tipo.upper()}@", f"{int(e.get_value())}%", t=5))
     return p
 
+# ---------------------------------------------------------------- atalhos & sobre
 def logo(_, c):
     w = _.get_allocated_width() / 2
     c.set_source_rgb(0.95, 0.69, 0.20)
@@ -140,23 +337,40 @@ def logo(_, c):
     c.arc(w + 22, 46, 40, 0, 2 * math.pi)
     c.fill()
 
-def sobre():
+def atalhos_sobre():
     p = pagina()
     desenho = Gtk.DrawingArea(height_request=120)
     desenho.connect("draw", logo)
     p.pack_start(desenho, False, False, 0)
+
+    secao(p, "Atalhos do LunoOS")
+    lista = Gtk.ListBox()
+    for chave, desc in ATALHOS:
+        row = Gtk.ListBoxRow()
+        h = Gtk.Box(spacing=12, margin_top=4, margin_bottom=4)
+        h.pack_start(Gtk.Label(label=chave, xalign=0, width_chars=26), False, False, 0)
+        h.pack_start(Gtk.Label(label=desc, xalign=0), True, True, 0)
+        row.add(h)
+        lista.add(row)
+    rol = Gtk.ScrolledWindow(); rol.add(lista)
+    rol.set_min_content_height(220)
+    p.pack_start(rol, True, True, 0)
+
+    secao(p, "Sobre o LunoOS")
     info = Gtk.Label(justify=Gtk.Justification.CENTER, selectable=True)
     p.pack_start(info, False, False, 0)
     try:
         with open("/etc/os-release") as f:
-            nome = dict(l.rstrip().split("=", 1) for l in f if "=" in l)["PRETTY_NAME"].strip('"')
+            dados = dict(l.rstrip().split("=", 1) for l in f if "=" in l)
+            nome = dados.get("PRETTY_NAME", "LunoOS").strip('"')
+            versao = dados.get("VERSION_ID", "")
     except (OSError, KeyError):
-        nome = "LunoOS"
+        nome, versao = "LunoOS", ""
     psutil.cpu_percent()
     def atualizar():
         m, d = psutil.virtual_memory(), psutil.disk_usage("/")
         g = GLib.format_size
-        info.set_text(f"{nome}\nKernel {os.uname().release}\n\n"
+        info.set_text(f"{nome} {versao}\nKernel {os.uname().release}\n\n"
                       f"CPU: {psutil.cpu_percent():.0f}% de {psutil.cpu_count()} núcleo(s)\n"
                       f"RAM: {g(m.total - m.available)} de {g(m.total)} ({m.percent:.0f}%)\n"
                       f"Disco: {g(d.free)} livres de {g(d.total)}")
@@ -165,17 +379,24 @@ def sobre():
     GLib.timeout_add_seconds(2, atualizar)
     return p
 
+# ---------------------------------------------------------------- montagem
 estilo("luno-settings")
-j = Gtk.Window(title="Configurações", default_width=680, default_height=480)
+j = Gtk.Window(title="Configurações", default_width=740, default_height=560)
 abas = Gtk.Notebook()
 j.add(abas)
-for titulo, p in (("Ponteiro & Aparência", aparencia()), ("Rede & Wi-Fi", rede(j)),
-                  ("Som", som()), ("Sobre o LunoOS", sobre())):
-    abas.append_page(p, Gtk.Label(label=titulo))
+paginas = [
+    ("Aparência & Ponteiro", aparencia(j)),
+    ("Tela & Energia", tela_energia(j)),
+    ("Rede & Bluetooth", rede_bluetooth(j)),
+    ("Som", som(j)),
+    ("Atalhos & Sobre", atalhos_sobre()),
+]
+for titulo, pagina_ in paginas:
+    abas.append_page(pagina_, Gtk.Label(label=titulo))
 j.connect("destroy", Gtk.main_quit)
 j.show_all()
 if "--rede" in sys.argv:
-    abas.set_current_page(1)
+    abas.set_current_page(2)
 if "--sobre" in sys.argv:
-    abas.set_current_page(3)
+    abas.set_current_page(4)
 Gtk.main()

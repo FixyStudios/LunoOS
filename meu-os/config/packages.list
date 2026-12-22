@@ -15,6 +15,7 @@ locales
 tzdata
 nano
 less
+procps
 
 # Rede e Wi-Fi
 network-manager
@@ -22,6 +23,8 @@ wpasupplicant
 wireless-regdb
 rfkill
 iproute2
+bluez
+bluez-utils
 ca-certificates
 
 # Firmware e microcódigo

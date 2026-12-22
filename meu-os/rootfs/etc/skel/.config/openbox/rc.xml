@@ -25,6 +25,9 @@
     <keybind key="W-e">
       <action name="Execute"><command>luno-files</command></action>
     </keybind>
+    <keybind key="C-S-Escape">
+      <action name="Execute"><command>luno-tasks</command></action>
+    </keybind>
   </keyboard>
   <mouse>
     <context name="Frame">

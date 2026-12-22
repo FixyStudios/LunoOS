@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Luno Tasks
+Comment=Gerenciador de tarefas e desempenho
+Exec=luno-tasks
+Icon=applications-task-manager
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=false

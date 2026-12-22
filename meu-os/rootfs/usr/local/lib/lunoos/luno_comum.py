@@ -6,14 +6,47 @@ from gi.repository import Gdk, GLib, Gtk
 
 CFG = os.path.expanduser("~/.config/luno")
 CSS = b"""
-window, dialog, notebook stack { background: #1b1730; color: #edeaf6; font-family: Cantarell; }
+window, dialog { background: #1b1730; color: #edeaf6; font-family: Cantarell; }
 headerbar, notebook header, .lateral, .lateral row { background: #2a2447; color: #edeaf6; }
-button { background: #3a3261; color: #edeaf6; border-color: #4a4079; box-shadow: none; text-shadow: none; }
+card, .card { background: #241f3d; border: 1px solid #4a4079; border-radius: 12px; }
+
+button { background: #3a3261; color: #edeaf6; border: 2px solid transparent;
+         border-radius: 10px; padding: 10px 18px; min-height: 40px;
+         box-shadow: none; text-shadow: none; font-size: 13px; font-weight: 600; }
 button:hover { background: #4a4079; }
-entry, treeview.view, list { background-color: #241f3d; color: #edeaf6; }
+button:focus { border-color: #f2b134; outline: none; }
+button:checked, button.confirmar, button.ativo { background: #f2b134; color: #1b1730; }
+button.perigo { background: #5a2b3a; }
+button.perigo:hover { background: #7a3b4f; }
+
+entry { background-color: #241f3d; color: #edeaf6; border: 1px solid #4a4079;
+        border-radius: 8px; padding: 8px 12px; caret-color: #f2b134; font-size: 13px; }
+entry:focus { border-color: #f2b134; }
+
+scale { min-height: 10px; }
+scale trough { background: #241f3d; border-radius: 5px; min-height: 10px; border: none; }
+scale scale { background: #f2b134; border-radius: 5px; min-height: 10px; }
+scale slider { background: #edeaf6; border-radius: 7px; min-width: 14px; min-height: 14px; }
+
+progressbar { background: #241f3d; border: 1px solid #4a4079; border-radius: 8px;
+              min-height: 16px; border-color: #4a4079; }
+progressbar trough { background: #241f3d; border-radius: 8px; border: none; }
+progressbar progress { background: #f2b134; border-radius: 8px; }
+
+notebook header tab label { color: #edeaf6; font-weight: 600; font-size: 13px; }
+notebook tab:checked { box-shadow: inset 0 -3px #f2b134; border-radius: 0; }
+notebook tab { border-radius: 8px 8px 0 0; margin: 2px 4px 0 4px; }
+
+switch slider { background: #4a4079; border-radius: 14px; min-width: 44px; min-height: 24px; }
+switch slider:checked { background: #f2b134; }
+switch trough { background: #241f3d; border-radius: 14px; min-height: 24px; }
+
+scrollbar { background: #1b1730; width: 10px; border-radius: 5px; }
+scrollbar slider { background: #4a4079; border-radius: 5px; min-width: 10px; }
+scrollbar slider:hover { background: #f2b134; }
+
+list, treeview.view { background-color: #241f3d; color: #edeaf6; border: 1px solid #4a4079; border-radius: 8px; }
 treeview.view:selected, row:selected, .lateral row:selected { background: #f2b134; color: #1b1730; }
-notebook header tab label { color: #edeaf6; }
-notebook tab:checked { box-shadow: inset 0 -3px #f2b134; }
 """
 
 def estilo(nome):
@@ -76,3 +109,23 @@ def botao(caixa, texto, acao):
     b.connect("clicked", lambda _: acao())
     caixa.pack_start(b, False, False, 0)
     return b
+
+def separador(pai):
+    s = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+    s.get_style_context().add_class("card")
+    pai.pack_start(s, False, False, 6)
+    return s
+
+def secao(caixa, texto):
+    r = Gtk.Label(label=texto.upper(), xalign=0)
+    r.get_style_context().add_class("titulo")
+    caixa.pack_start(r, False, False, 0)
+    return r
+
+def card(caixa, expansivo=True):
+    c = Gtk.Frame(shadow_type=Gtk.ShadowType.NONE)
+    c.get_style_context().add_class("card")
+    miolo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=16)
+    c.add(miolo)
+    caixa.pack_start(c, expansivo, expansivo, 0)
+    return miolo
