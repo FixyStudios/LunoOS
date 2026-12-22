@@ -1,0 +1,859 @@
+#!/usr/bin/env python3
+"""Luno Edit — editor de texto e código nativo do LunoOS (GTK 3 + GtkSourceView)."""
+import os
+import sys
+import urllib.parse
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("Pango", "1.0")
+try:
+    gi.require_version("GtkSource", "4")
+except ValueError:  # Compatibilidade com gir1.2-gtksource-3.0
+    gi.require_version("GtkSource", "3.0")
+from gi.repository import Gdk, GLib, Gtk, GtkSource, Pango
+
+sys.path.insert(0, "/usr/local/lib/lunoos")
+from luno_comum import estilo, aviso
+import luno_efeitos
+
+LINGUAGENS_EXT = {
+    ".py": ("python",), ".pyw": ("python",),
+    ".c": ("c",), ".h": ("chdr", "c"),
+    ".cpp": ("cpp",), ".cc": ("cpp",), ".cxx": ("cpp",),
+    ".hpp": ("cpp",), ".hh": ("cpp",), ".hxx": ("cpp",),
+    ".html": ("html",), ".htm": ("html",),
+    ".css": ("css",),
+    ".js": ("js", "javascript"), ".mjs": ("js", "javascript"), ".cjs": ("js", "javascript"),
+    ".json": ("json",),
+    ".sh": ("sh", "bash"), ".bash": ("sh", "bash"), ".zsh": ("sh", "bash"),
+    ".md": ("markdown",), ".markdown": ("markdown",),
+    ".yml": ("yaml",), ".yaml": ("yaml",), ".toml": ("toml",), ".ini": ("ini",),
+    ".xml": ("xml",), ".sql": ("sql",), ".rs": ("rust",), ".go": ("go",),
+    ".java": ("java",), ".lua": ("lua",), ".rb": ("ruby",), ".php": ("php",),
+}
+LINGUAGENS_NOME_ARQ = {
+    "makefile": ("makefile",),
+    "cmakelists.txt": ("cmake",),
+    "dockerfile": ("dockerfile",),
+}
+NOMES_LANG = {
+    "python": "Python", "c": "C", "chdr": "C", "cpp": "C++",
+    "html": "HTML", "css": "CSS", "js": "JavaScript", "javascript": "JavaScript",
+    "json": "JSON", "sh": "Bash", "bash": "Bash", "markdown": "Markdown",
+}
+RESPOSTA_DESCARTAR = 10  # código positivo não colide com Gtk.ResponseType (negativos)
+
+CSS_EDIT = b"""
+window { background-color: #1b1730; color: #edeaf6; }
+.barra-ferramentas { background-color: #2a2447; border-bottom: 1px solid #4a4079; }
+.barra-ferramentas button { padding: 5px 12px; min-height: 34px; font-size: 12px; }
+.barra-ferramentas label.caminho { color: #b9b2d6; font-size: 11px; }
+notebook { background-color: #1b1730; }
+notebook header { background-color: #2a2447; border-bottom: 1px solid #4a4079; }
+notebook tab { padding: 4px 8px 4px 12px; background: #241f3d; border: 1px solid transparent; }
+notebook tab:checked { background: #1b1730; box-shadow: inset 0 2px #f2b134; }
+notebook tab label { color: #b9b2d6; font-size: 12px; }
+notebook tab:checked label { color: #edeaf6; }
+label.modificado { color: #f2b134; }
+button.fechar-aba { min-height: 0; min-width: 0; padding: 0 5px; margin: 0;
+                    border: none; background: transparent; color: #b9b2d6;
+                    font-size: 14px; font-weight: 700; }
+button.fechar-aba:hover { background: #4a4079; color: #edeaf6; }
+button.nova-aba { min-height: 0; min-width: 28px; padding: 2px 8px; margin: 4px;
+                  border-radius: 8px; font-size: 14px; }
+.barra-busca { background-color: #2a2447; border-top: 1px solid #4a4079; }
+.barra-busca button { padding: 4px 10px; min-height: 30px; font-size: 12px; }
+.barra-busca checkbutton { color: #edeaf6; }
+.barra-status { background-color: #241f3d; border-top: 1px solid #4a4079; }
+.barra-status label { font-size: 12px; color: #b9b2d6; }
+textview, sourceview { background-color: #1b1730; color: #edeaf6; caret-color: #f2b134; }
+textview text, sourceview text { background-color: #1b1730; color: #edeaf6; }
+textview text:selected, sourceview text:selected { background-color: #463a77; color: #edeaf6; }
+"""
+
+
+def _prop(widget, nome, valor):
+    """Define propriedade apenas se existir na versão do GtkSourceView."""
+    if widget.find_property(nome) is not None:
+        widget.set_property(nome, valor)
+
+
+def ler_arquivo_texto(caminho):
+    """Lê arquivo como texto e devolve (texto, codificação, quebra_de_linha).
+
+    Rejeita binários para nunca corromper imagens/programas ao salvar.
+    """
+    with open(caminho, "rb") as f:
+        raw = f.read()
+    if b"\x00" in raw[:8192]:
+        raise ValueError("Arquivo binário não suportado no Luno Edit.")
+    if b"\r\n" in raw:
+        newline = "\r\n"
+    elif b"\r" in raw and b"\n" not in raw:
+        newline = "\r"
+    else:
+        newline = "\n"
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw.decode("utf-8-sig"), "UTF-8", newline
+    try:
+        return raw.decode("utf-8"), "UTF-8", newline
+    except UnicodeDecodeError:
+        if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            return raw.decode("utf-16"), "UTF-16", newline
+        return raw.decode("latin-1"), "ISO-8859-1", newline
+
+
+def detectar_linguagem_id(caminho, conteudo=""):
+    """Detecta o ID de linguagem do GtkSourceView (js/sh/python/etc.)."""
+    if not caminho:
+        return None
+    lm = GtkSource.LanguageManager.get_default()
+    base = os.path.basename(caminho)
+    baixo = base.lower()
+    candidatos = LINGUAGENS_NOME_ARQ.get(baixo)
+    if candidatos is None:
+        ext = os.path.splitext(baixo)[1]
+        candidatos = LINGUAGENS_EXT.get(ext)
+    for cid in candidatos or ():
+        if lm.get_language(cid) is not None:
+            return cid
+    primeira = conteudo.split("\n", 1)[0] if conteudo.startswith("#!") else ""
+    if primeira:
+        shebang = [("python", "python"), ("bash", "sh"), ("sh", "sh")]
+        for chave, cid in shebang:
+            if chave in primeira and lm.get_language(cid) is not None:
+                return cid
+    lingua = lm.guess_language(base, None)
+    return lingua.get_id() if lingua is not None else None
+
+
+def nome_linguagem(buffer):
+    lingua = buffer.get_language()
+    if lingua is None:
+        return "Texto puro"
+    lid = lingua.get_id()
+    return NOMES_LANG.get(lid, lingua.get_name() or lid)
+
+
+class Aba:
+    """Estado e widgets de uma aba do editor."""
+
+    def __init__(self, janela, caminho=None, texto="", codificacao="UTF-8", newline="\n"):
+        self.janela = janela
+        self.caminho = caminho
+        self.codificacao = codificacao
+        self.newline = newline
+
+        self.buffer = GtkSource.Buffer()
+        self.buffer.set_highlight_syntax(True)
+        self.buffer.set_highlight_matching_brackets(True)
+        self.buffer.connect("modified-changed", lambda *_: self.atualizar_rotulo())
+        self.buffer.connect("notify::cursor-position", lambda *_: self.janela.atualizar_status())
+
+        self.view = GtkSource.View.new_with_buffer(self.buffer)
+        self.view.set_show_line_numbers(True)
+        self.view.set_auto_indent(True)
+        self.view.set_indent_on_tab(True)
+        self.view.set_tab_width(4)
+        _prop(self.view, "insert-spaces-instead-of-tabs", True)
+        _prop(self.view, "smart-backspace", True)
+        _prop(self.view, "highlight-current-line", True)
+        _prop(self.view, "monospace", True)
+        self.view.set_border_window_size(Gtk.TextWindowType.LEFT, 56)
+        self.view.set_wrap_mode(Gtk.WrapMode.NONE)
+
+        esquemas = GtkSource.StyleSchemeManager.get_default()
+        esquema = (esquemas.get_scheme("oblivion")
+                   or esquemas.get_scheme("solarized-dark"))
+        if esquema is not None:
+            self.buffer.set_style_scheme(esquema)
+        self.view.override_font(Pango.FontDescription("Monospace 11"))
+
+        self.pagina = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                                         vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
+        self.pagina.set_shadow_type(Gtk.ShadowType.NONE)
+        self.pagina.add(self.view)
+
+        self.rotulo = Gtk.Label(label="Sem título")
+        self.caixa_rotulo = Gtk.Box(spacing=6)
+        self.caixa_rotulo.pack_start(self.rotulo, True, True, 0)
+        fechar = Gtk.Button(label="×", relief=Gtk.ReliefStyle.NONE,
+                            tooltip_text="Fechar aba (Ctrl+W)")
+        fechar.get_style_context().add_class("fechar-aba")
+        fechar.connect("clicked", lambda *_: self.janela.fechar_aba(self))
+        self.caixa_rotulo.pack_start(fechar, False, False, 0)
+        self.caixa_rotulo.show_all()
+
+        if texto:
+            self.buffer.set_text(texto)
+        self.buffer.set_modified(False)
+        self.aplicar_linguagem(texto)
+        self.atualizar_rotulo()
+
+    def titulo_base(self):
+        return os.path.basename(self.caminho) if self.caminho else "Sem título"
+
+    def aplicar_linguagem(self, texto=None):
+        if texto is None:
+            texto = self.buffer.get_text(self.buffer.get_start_iter(),
+                                        self.buffer.get_end_iter(), False)
+        lid = detectar_linguagem_id(self.caminho or "", texto)
+        lm = GtkSource.LanguageManager.get_default()
+        lingua = lm.get_language(lid) if lid else None
+        self.buffer.set_language(lingua)
+        self.buffer.set_highlight_syntax(True)
+
+    def carregar(self, caminho, texto, codificacao, newline):
+        self.caminho = caminho
+        self.codificacao = codificacao
+        self.newline = newline
+        self.buffer.set_text(texto)
+        self.buffer.set_modified(False)
+        self.aplicar_linguagem(texto)
+        self.atualizar_rotulo()
+
+    def texto(self):
+        return self.buffer.get_text(self.buffer.get_start_iter(),
+                                   self.buffer.get_end_iter(), False)
+
+    def atualizar_rotulo(self):
+        modificado = self.buffer.get_modified()
+        self.rotulo.set_text(f"{self.titulo_base()}{' *' if modificado else ''}")
+        ctx = self.rotulo.get_style_context()
+        if modificado:
+            ctx.add_class("modificado")
+        else:
+            ctx.remove_class("modificado")
+        self.janela.atualizar_titulo()
+        self.janela.atualizar_status()
+
+
+class Editor(Gtk.Window):
+    """Janela principal do Luno Edit."""
+
+    def __init__(self, arquivos_iniciais=None):
+        super().__init__(title="Luno Edit", default_width=1024, default_height=680)
+        estilo("luno-edit")
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS_EDIT)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+        self.abas_lista = []
+        self.busca_visivel = False
+        self._timer_ocultar = None
+        self._destruindo = False
+        self.search_settings = GtkSource.SearchSettings()
+        self.search_settings.set_wrap_around(True)
+        self.search_settings.set_case_sensitive(False)
+        self.search_settings.set_search_text("")
+        self.search_ctx = None
+
+        self.caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.add(self.caixa)
+
+        topo = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6,
+                       margin_start=8, margin_end=8, margin_top=6, margin_bottom=6)
+        topo.get_style_context().add_class("barra-ferramentas")
+        self.caixa.pack_start(topo, False, False, 0)
+        for texto, dica, acao in (
+            ("Nova", "Nova aba (Ctrl+T / Ctrl+N)", lambda: self.nova_aba()),
+            ("Abrir", "Abrir arquivos (Ctrl+O)", self.abrir_dialogo),
+            ("Salvar", "Salvar arquivo atual (Ctrl+S)", lambda: self.salvar()),
+            ("Salvar como", "Salvar com outro nome (Ctrl+Shift+S)", lambda: self.salvar_como()),
+            ("Buscar", "Buscar no texto (Ctrl+F)", lambda: self.alternar_busca(False)),
+            ("Substituir", "Abrir busca e substituição (Ctrl+H)", lambda: self.alternar_busca(True)),
+        ):
+            b = Gtk.Button(label=texto, tooltip_text=dica)
+            b.connect("clicked", lambda _, fn=acao: fn())
+            topo.pack_start(b, False, False, 0)
+        self.caminho_label = Gtk.Label(label="", xalign=1)
+        self.caminho_label.get_style_context().add_class("caminho")
+        self.caminho_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        topo.pack_end(self.caminho_label, True, True, 8)
+
+        self.notebook = Gtk.Notebook(scrollable=True, show_border=False)
+        self.notebook.popup_enable()
+        self.notebook.connect("switch-page", self._ao_trocar_aba)
+        mais = Gtk.Button(label="+", relief=Gtk.ReliefStyle.NONE, visible=True,
+                          tooltip_text="Nova aba (Ctrl+T)")
+        mais.get_style_context().add_class("nova-aba")
+        mais.connect("clicked", lambda _: self.nova_aba())
+        self.notebook.set_action_widget(mais, Gtk.PackType.END)
+        self.caixa.pack_start(self.notebook, True, True, 0)
+
+        self.revelador_busca = self._montar_busca()
+        self.caixa.pack_start(self.revelador_busca, False, False, 0)
+
+        barra = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18,
+                        margin_start=12, margin_end=12, margin_top=4, margin_bottom=4)
+        barra.get_style_context().add_class("barra-status")
+        self.lbl_pos = Gtk.Label(label="Linha 1, Coluna 1", xalign=0)
+        self.lbl_lang = Gtk.Label(label="Texto puro", xalign=0)
+        self.lbl_enc = Gtk.Label(label="UTF-8", xalign=0)
+        barra.pack_start(self.lbl_pos, False, False, 0)
+        barra.pack_end(self.lbl_enc, False, False, 0)
+        barra.pack_end(self.lbl_lang, False, False, 0)
+        self.caixa.pack_start(barra, False, False, 0)
+
+        self._instalar_atalhos()
+        self.connect("delete-event", self._ao_fechar_janela)
+        self.connect("destroy", self._ao_destruir)
+
+        for caminho in arquivos_iniciais or []:
+            self.abrir_caminho(caminho)
+        if not self.abas_lista:
+            self.nova_aba()
+
+        self.show_all()
+        self.revelador_busca.set_reveal_child(False)
+        self.revelador_busca.hide()
+        self.aba_atual().view.grab_focus()
+
+    # ------------------------------------------------------------- atalhos
+    def _instalar_atalhos(self):
+        ag = Gtk.AccelGroup()
+        self.add_accel_group(ag)
+        atalhos = (
+            ("<Control>t", lambda: self.nova_aba()),
+            ("<Control>n", lambda: self.nova_aba()),
+            ("<Control>w", lambda: self.fechar_aba()),
+            ("<Control>o", lambda: self.abrir_dialogo()),
+            ("<Control>s", lambda: self.salvar()),
+            ("<Control><Shift>s", lambda: self.salvar_como()),
+            ("<Control>f", lambda: self.alternar_busca(False)),
+            ("<Control>h", lambda: self.alternar_busca(True)),
+            ("<Control>q", self.fechar_janela),
+            ("Escape", self._escape),
+        )
+        for combo, acao in atalhos:
+            chave, mod = Gtk.accelerator_parse(combo)
+            ag.connect(chave, mod, Gtk.AccelFlags.VISIBLE,
+                       lambda *_, fn=acao: self._chamar_atalho(fn))
+
+    def _chamar_atalho(self, fn):
+        return fn() is not False
+
+    def _escape(self):
+        if self.busca_visivel:
+            self.ocultar_busca()
+            return True
+        return False
+
+    # ------------------------------------------------------------- abas
+    def aba_atual(self):
+        pagina = self.notebook.get_nth_page(self.notebook.get_current_page())
+        return next((a for a in self.abas_lista if a.pagina is pagina), None)
+
+    def nova_aba(self):
+        aba = Aba(self)
+        self.abas_lista.append(aba)
+        n = self.notebook.append_page(aba.pagina, aba.caixa_rotulo)
+        self.notebook.set_tab_reorderable(aba.pagina, True)
+        aba.pagina.show_all()
+        self.notebook.set_current_page(n)
+        aba.atualizar_rotulo()
+        aba.view.grab_focus()
+        return aba
+
+    def _ao_trocar_aba(self, notebook, pagina_widget, _num):
+        aba = next((a for a in self.abas_lista if a.pagina is pagina_widget), None)
+        if aba is not None:
+            self.atualizar_titulo(aba)
+            self.atualizar_status(aba)
+            GLib.idle_add(self._apos_troca, aba)
+
+    def _apos_troca(self, aba):
+        if self._destruindo or aba not in self.abas_lista:
+            return False
+        self._recriar_contexto_busca(aba)
+        self.atualizar_titulo(aba)
+        self.atualizar_status(aba)
+        return False
+
+    def fechar_aba(self, aba=None):
+        aba = aba or self.aba_atual()
+        if aba is None or aba not in self.abas_lista:
+            return True
+        if aba.buffer.get_modified():
+            d = Gtk.MessageDialog(transient_for=self, modal=True,
+                                  message_type=Gtk.MessageType.WARNING,
+                                  buttons=Gtk.ButtonsType.NONE,
+                                  text=f"Salvar alterações em {aba.titulo_base()}?")
+            d.add_buttons("Cancelar", Gtk.ResponseType.CANCEL,
+                          "Descartar", RESPOSTA_DESCARTAR,
+                          "Salvar", Gtk.ResponseType.OK)
+            d.set_default_response(Gtk.ResponseType.OK)
+            resposta = d.run()
+            d.destroy()
+            if resposta == Gtk.ResponseType.CANCEL:
+                return False
+            if resposta == Gtk.ResponseType.OK and not self.salvar(aba):
+                return False
+        if self.search_ctx is not None:
+            self.search_ctx.set_highlight(False)
+            self.search_ctx = None
+        era_atual = self.aba_atual() is aba
+        self.abas_lista.remove(aba)
+        n = self.notebook.page_num(aba.pagina)
+        if n >= 0:
+            self.notebook.remove_page(n)
+        aba.pagina.destroy()
+        if self.notebook.get_n_pages() == 0:
+            self.nova_aba()
+            return True
+        if era_atual or self.aba_atual() is None:
+            self.notebook.set_current_page(min(max(n, 0), self.notebook.get_n_pages() - 1))
+        self.aba_atual().view.grab_focus()
+        self._recriar_contexto_busca()
+        self.atualizar_titulo()
+        self.atualizar_status()
+        return True
+
+    def fechar_janela(self):
+        if self._ao_fechar_janela(self, None):
+            return True
+        self._destruindo = True
+        self.destroy()
+        return True
+
+    def _ao_fechar_janela(self, *_):
+        sujas = [a for a in self.abas_lista if a.buffer.get_modified()]
+        if sujas:
+            d = Gtk.MessageDialog(transient_for=self, modal=True,
+                                  message_type=Gtk.MessageType.WARNING,
+                                  buttons=Gtk.ButtonsType.NONE,
+                                  text=f"Existem {len(sujas)} arquivo(s) não salvo(s). Salvar antes de fechar?")
+            d.add_buttons("Cancelar", Gtk.ResponseType.CANCEL,
+                          "Descartar", RESPOSTA_DESCARTAR,
+                          "Salvar tudo", Gtk.ResponseType.OK)
+            d.set_default_response(Gtk.ResponseType.OK)
+            resposta = d.run()
+            d.destroy()
+            if resposta == Gtk.ResponseType.CANCEL:
+                return True
+            if resposta == Gtk.ResponseType.OK:
+                for aba in sujas:
+                    self.notebook.set_current_page(self.notebook.page_num(aba.pagina))
+                    if not self.salvar(aba):
+                        return True
+        self._destruindo = True
+        return False
+
+    def _ao_destruir(self, *_):
+        self._destruindo = True
+        if self._timer_ocultar is not None:
+            GLib.source_remove(self._timer_ocultar)
+            self._timer_ocultar = None
+        self.abas_lista.clear()
+        if Gtk.main_level() > 0:
+            Gtk.main_quit()
+
+    # ------------------------------------------------------------- arquivos
+    def abrir_dialogo(self):
+        d = Gtk.FileChooserDialog(title="Abrir arquivos", transient_for=self,
+                                  modal=True, action=Gtk.FileChooserAction.OPEN)
+        d.add_buttons("Cancelar", Gtk.ResponseType.CANCEL,
+                      "Abrir", Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        d.set_select_multiple(True)
+        filtro = Gtk.FileFilter()
+        filtro.set_name("Texto e código")
+        filtro.add_mime_type("text/*")
+        for pat in ("*.py", "*.c", "*.h", "*.cpp", "*.hpp", "*.html", "*.css",
+                    "*.js", "*.json", "*.sh", "*.md"):
+            filtro.add_pattern(pat)
+        d.add_filter(filtro)
+        todos = Gtk.FileFilter()
+        todos.set_name("Todos os arquivos")
+        todos.add_pattern("*")
+        d.add_filter(todos)
+        caminhos = d.get_filenames() if d.run() == Gtk.ResponseType.OK else []
+        d.destroy()
+        for p in caminhos:
+            self.abrir_caminho(p)
+        return True
+
+    def abrir_caminho(self, caminho):
+        if caminho.startswith("file://"):
+            caminho = urllib.parse.unquote(urllib.parse.urlparse(caminho).path)
+        caminho = os.path.abspath(os.path.expanduser(caminho))
+        if os.path.isdir(caminho):
+            aviso(self, "Selecione um arquivo de texto, não uma pasta.")
+            return None
+        real = os.path.realpath(caminho)
+        for aba in self.abas_lista:
+            if aba.caminho and os.path.realpath(aba.caminho) == real:
+                self.notebook.set_current_page(self.notebook.page_num(aba.pagina))
+                aba.view.grab_focus()
+                return aba
+        try:
+            texto, enc, newline = ler_arquivo_texto(caminho)
+        except (OSError, ValueError) as erro:
+            aviso(self, f"Não foi possível abrir {os.path.basename(caminho)}:\n{erro}")
+            return None
+        atual = self.aba_atual()
+        if (atual is not None and atual.caminho is None
+                and not atual.buffer.get_modified() and atual.texto() == ""):
+            atual.carregar(caminho, texto, enc, newline)
+            atual.view.grab_focus()
+            return atual
+        return self.nova_aba_arquivo(caminho, texto, enc, newline)
+
+    def nova_aba_arquivo(self, caminho, texto, codificacao="UTF-8", newline="\n"):
+        aba = Aba(self, caminho=caminho, texto=texto, codificacao=codificacao, newline=newline)
+        self.abas_lista.append(aba)
+        n = self.notebook.append_page(aba.pagina, aba.caixa_rotulo)
+        self.notebook.set_tab_reorderable(aba.pagina, True)
+        aba.pagina.show_all()
+        self.notebook.set_current_page(n)
+        aba.atualizar_rotulo()
+        aba.view.grab_focus()
+        return aba
+
+    def salvar(self, aba=None):
+        aba = aba or self.aba_atual()
+        if aba is None:
+            return False
+        if not aba.caminho:
+            return self.salvar_como(aba)
+        texto = aba.texto()
+        if aba.newline != "\n":
+            texto = texto.replace("\n", aba.newline)
+        try:
+            dados = texto.encode(aba.codificacao)
+        except UnicodeEncodeError:
+            if not aviso(self, f"Alguns caracteres não existem em {aba.codificacao}. "
+                              "Salvar como UTF-8?", True):
+                return False
+            aba.codificacao = "UTF-8"
+            dados = aba.texto().encode("utf-8")
+        try:
+            with open(aba.caminho, "wb") as f:
+                f.write(dados)
+        except OSError as erro:
+            aviso(self, f"Não foi possível salvar o arquivo:\n{erro}")
+            return False
+        aba.buffer.set_modified(False)
+        aba.atualizar_rotulo()
+        return True
+
+    def salvar_como(self, aba=None):
+        aba = aba or self.aba_atual()
+        if aba is None:
+            return False
+        d = Gtk.FileChooserDialog(title="Salvar como", transient_for=self,
+                                  modal=True, action=Gtk.FileChooserAction.SAVE)
+        d.add_buttons("Cancelar", Gtk.ResponseType.CANCEL,
+                      "Salvar", Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        d.set_do_overwrite_confirmation(True)
+        if aba.caminho:
+            d.set_current_folder(os.path.dirname(aba.caminho))
+            d.set_current_name(os.path.basename(aba.caminho))
+        else:
+            d.set_current_folder(os.path.expanduser("~"))
+            d.set_current_name("sem-titulo.txt")
+        resposta = d.run()
+        caminho = d.get_filename() if resposta == Gtk.ResponseType.OK else None
+        d.destroy()
+        if not caminho:
+            return False
+        aba.caminho = caminho
+        aba.aplicar_linguagem()
+        return self.salvar(aba)
+
+    # ------------------------------------------------------------- status
+    def atualizar_titulo(self, aba=None):
+        aba = aba if aba is not None else self.aba_atual()
+        if aba is None:
+            self.set_title("Luno Edit")
+            return
+        self.set_title(f"{aba.titulo_base()}{'*' if aba.buffer.get_modified() else ''} — Luno Edit")
+        self.caminho_label.set_text(aba.caminho or "Arquivo novo (não salvo)")
+        self.caminho_label.set_tooltip_text(aba.caminho or "")
+
+    def atualizar_status(self, aba=None):
+        aba = aba if aba is not None else self.aba_atual()
+        if aba is None:
+            return
+        it = aba.buffer.get_iter_at_mark(aba.buffer.get_insert())
+        self.lbl_pos.set_text(f"Linha {it.get_line() + 1}, Coluna {it.get_line_offset() + 1}")
+        self.lbl_lang.set_text(nome_linguagem(aba.buffer))
+        self.lbl_enc.set_text(aba.codificacao)
+
+    # ------------------------------------------------------------- busca/substituição
+    def _montar_busca(self):
+        rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.CROSSFADE,
+                           reveal_child=False)
+        caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                        margin_start=10, margin_end=10, margin_top=6, margin_bottom=6)
+        caixa.get_style_context().add_class("barra-busca")
+        self.caixa_busca = caixa
+
+        linha1 = Gtk.Box(spacing=6)
+        self.entry_busca = Gtk.Entry(placeholder_text="Buscar…", hexpand=True,
+                                     tooltip_text="Enter: próximo · Shift+Enter: anterior")
+        self.entry_busca.connect("changed", self._ao_mudar_busca)
+        self.entry_busca.connect("activate", lambda _: self.buscar(False))
+        self.entry_busca.connect("key-press-event", self._tecla_busca)
+        linha1.pack_start(self.entry_busca, True, True, 0)
+
+        self.check_case = Gtk.CheckButton(label="Aa",
+                                          tooltip_text="Diferenciar maiúsculas e minúsculas")
+        self.check_case.connect("toggled", self._ao_mudar_case)
+        linha1.pack_start(self.check_case, False, False, 0)
+
+        for texto, dica, fn in (
+            ("Anterior", "Ocorrência anterior", lambda: self.buscar(True)),
+            ("Próximo", "Próxima ocorrência", lambda: self.buscar(False)),
+        ):
+            b = Gtk.Button(label=texto, tooltip_text=dica)
+            b.connect("clicked", lambda _, f=fn: f())
+            linha1.pack_start(b, False, False, 0)
+
+        self.lbl_contagem = Gtk.Label(label="", width_chars=14)
+        linha1.pack_start(self.lbl_contagem, False, False, 0)
+        fechar = Gtk.Button(label="×", tooltip_text="Fechar busca (Esc)",
+                            relief=Gtk.ReliefStyle.NONE)
+        fechar.get_style_context().add_class("fechar-aba")
+        fechar.connect("clicked", lambda _: self.ocultar_busca())
+        linha1.pack_start(fechar, False, False, 0)
+        caixa.pack_start(linha1, False, False, 0)
+
+        linha2 = Gtk.Box(spacing=6)
+        self.entry_sub = Gtk.Entry(placeholder_text="Substituir por…", hexpand=True)
+        self.entry_sub.connect("activate", lambda _: self.substituir())
+        self.entry_sub.connect("key-press-event", self._tecla_busca)
+        linha2.pack_start(self.entry_sub, True, True, 0)
+        for texto, fn in (("Substituir", self.substituir),
+                          ("Substituir tudo", self.substituir_tudo)):
+            b = Gtk.Button(label=texto)
+            b.connect("clicked", lambda _, f=fn: f())
+            linha2.pack_start(b, False, False, 0)
+        caixa.pack_start(linha2, False, False, 0)
+
+        rev.add(caixa)
+        return rev
+
+    def _tecla_busca(self, _widget, evento):
+        if (evento.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter)
+                and evento.state & Gdk.ModifierType.SHIFT_MASK):
+            self.buscar(True)
+            return True
+        return False
+
+    def _flags_busca(self):
+        flags = Gtk.TextSearchFlags(0)
+        if not self.check_case.get_active():
+            flags |= Gtk.TextSearchFlags.CASE_INSENSITIVE
+        return flags
+
+    def _ao_mudar_case(self, botao):
+        self.search_settings.set_case_sensitive(botao.get_active())
+        self._ao_mudar_busca()
+
+    def _ao_mudar_busca(self, *_):
+        texto = self.entry_busca.get_text()
+        self.search_settings.set_search_text(texto if self.busca_visivel else "")
+        if texto and self.busca_visivel:
+            self.buscar(False)
+        else:
+            self._atualizar_contagem()
+
+    def _recriar_contexto_busca(self, aba=None):
+        if self.search_ctx is not None:
+            self.search_ctx.set_highlight(False)
+            self.search_ctx = None
+        aba = aba if aba is not None else self.aba_atual()
+        if aba is not None:
+            self.search_ctx = GtkSource.SearchContext.new(aba.buffer, self.search_settings)
+            self.search_ctx.set_highlight(self.busca_visivel)
+
+    def alternar_busca(self, foco_sub=False):
+        return self.mostrar_busca(foco_sub)
+
+    def mostrar_busca(self, foco_sub=False):
+        if self._timer_ocultar is not None:
+            GLib.source_remove(self._timer_ocultar)
+            self._timer_ocultar = None
+        aba = self.aba_atual()
+        texto = self.entry_busca.get_text()
+        if aba is not None and not texto:
+            sel = aba.buffer.get_selection_bounds()
+            if sel:
+                escolha = aba.buffer.get_text(sel[0], sel[1], False)
+                if escolha and "\n" not in escolha:
+                    self.entry_busca.set_text(escolha)
+                    texto = escolha
+        self.busca_visivel = True
+        self.search_settings.set_search_text(texto)
+        self.revelador_busca.set_transition_duration(luno_efeitos.duracao())
+        self.revelador_busca.show()
+        self.caixa_busca.show_all()
+        self.revelador_busca.set_reveal_child(True)
+        self._recriar_contexto_busca()
+        self._atualizar_contagem()
+        alvo = self.entry_sub if (foco_sub and texto) else self.entry_busca
+        alvo.grab_focus()
+        alvo.select_region(0, -1)
+        return True
+
+    def ocultar_busca(self):
+        if not self.busca_visivel:
+            return
+        self.busca_visivel = False
+        if self._timer_ocultar is not None:
+            GLib.source_remove(self._timer_ocultar)
+            self._timer_ocultar = None
+        self.search_settings.set_search_text("")
+        if self.search_ctx is not None:
+            self.search_ctx.set_highlight(False)
+        duracao = luno_efeitos.duracao()
+        self.revelador_busca.set_transition_duration(duracao)
+        self.revelador_busca.set_reveal_child(False)
+        if duracao > 0:
+            self._timer_ocultar = GLib.timeout_add(duracao, self._fim_ocultar_busca)
+        else:
+            self.revelador_busca.hide()
+        aba = self.aba_atual()
+        if aba is not None:
+            aba.view.grab_focus()
+
+    def _fim_ocultar_busca(self):
+        self._timer_ocultar = None
+        if not self.busca_visivel and not self._destruindo:
+            self.revelador_busca.hide()
+        return False
+
+    def _lista_matches(self, buf, termo=None, flags=None):
+        termo = self.entry_busca.get_text() if termo is None else termo
+        if not termo:
+            return []
+        flags = self._flags_busca() if flags is None else flags
+        it = buf.get_start_iter()
+        limite = None  # buffer inteiro
+        resultado = []
+        while len(resultado) < 100000:
+            r = it.forward_search(termo, flags, limite)
+            if r is None:
+                break
+            s, e = r
+            resultado.append((s.get_offset(), e.get_offset()))
+            it = e
+        return resultado
+
+    def _atualizar_contagem(self):
+        aba = self.aba_atual()
+        termo = self.entry_busca.get_text()
+        if aba is None or not termo:
+            self.lbl_contagem.set_text("")
+            return
+        buf = aba.buffer
+        matches = self._lista_matches(buf, termo)
+        total = len(matches)
+        if total == 0:
+            self.lbl_contagem.set_text("Nenhum resultado")
+            return
+        sel = buf.get_selection_bounds()
+        atual = None
+        if sel:
+            s_off, e_off = sel[0].get_offset(), sel[1].get_offset()
+            atual = next((i + 1 for i, (a, b) in enumerate(matches)
+                          if a == s_off and b == e_off), None)
+        self.lbl_contagem.set_text(f"{atual} de {total}" if atual else
+                                  ("1 ocorrência" if total == 1 else f"{total} ocorrências"))
+
+    def buscar(self, voltar=False):
+        aba = self.aba_atual()
+        termo = self.entry_busca.get_text()
+        if aba is None or not termo:
+            self._atualizar_contagem()
+            return False
+        buf = aba.buffer
+        flags = self._flags_busca()
+        sel = buf.get_selection_bounds()
+        if sel:
+            ref = sel[0] if voltar else sel[1]
+        else:
+            ref = buf.get_iter_at_mark(buf.get_insert())
+        r = (ref.backward_search(termo, flags, None) if voltar
+             else ref.forward_search(termo, flags, None))
+        if r is None:  # wrap-around
+            origem = buf.get_end_iter() if voltar else buf.get_start_iter()
+            r = (origem.backward_search(termo, flags, None) if voltar
+                 else origem.forward_search(termo, flags, None))
+        if r is None:
+            self._atualizar_contagem()
+            return False
+        s, e = r
+        buf.select_range(s, e)
+        aba.view.scroll_mark_onscreen(buf.get_insert())
+        self._atualizar_contagem()
+        return True
+
+    def _selecao_corresponde(self, buf, termo):
+        sel = buf.get_selection_bounds()
+        if not sel:
+            return None
+        s, e = sel
+        texto = buf.get_text(s, e, False)
+        ok = (texto == termo if self.check_case.get_active()
+              else texto.lower() == termo.lower())
+        return (s, e) if ok else None
+
+    def substituir(self):
+        aba = self.aba_atual()
+        termo = self.entry_busca.get_text()
+        if aba is None or not termo:
+            return False
+        buf = aba.buffer
+        alvo = self._selecao_corresponde(buf, termo)
+        if alvo is not None:
+            s, e = alvo
+            rep = self.entry_sub.get_text()
+            buf.begin_user_action()
+            offset = s.get_offset()
+            buf.delete(s, e)
+            buf.insert(buf.get_iter_at_offset(offset), rep)
+            buf.end_user_action()
+            buf.place_cursor(buf.get_iter_at_offset(offset + len(rep)))
+            self.buscar(False)
+        else:
+            self.buscar(False)
+        self._atualizar_contagem()
+        return True
+
+    def substituir_tudo(self):
+        aba = self.aba_atual()
+        termo = self.entry_busca.get_text()
+        if aba is None or not termo:
+            return 0
+        buf = aba.buffer
+        matches = self._lista_matches(buf, termo)
+        rep = self.entry_sub.get_text()
+        if matches:
+            buf.begin_user_action()
+            try:
+                for s_off, e_off in reversed(matches):
+                    it_s = buf.get_iter_at_offset(s_off)
+                    it_e = buf.get_iter_at_offset(e_off)
+                    buf.delete(it_s, it_e)
+                    buf.insert(buf.get_iter_at_offset(s_off), rep)
+            finally:
+                buf.end_user_action()
+        buf.place_cursor(buf.get_start_iter())
+        self.lbl_contagem.set_text(f"{len(matches)} substituições")
+        return len(matches)
+
+
+def main():
+    arquivos = [a for a in sys.argv[1:] if a != "--"]
+    Editor(arquivos)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,1004 @@
+#!/usr/bin/env python3
+"""Luno Media — visualizador de imagens e player multimídia nativo do LunoOS."""
+import os
+import sys
+import urllib.parse
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Gst", "1.0")
+gi.require_version("GstVideo", "1.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gst, GstVideo, Gtk
+
+# None impede o GStreamer de remover argumentos de linha de comando (ex.: arquivos).
+Gst.init(None)
+
+sys.path.insert(0, "/usr/local/lib/lunoos")
+from luno_comum import estilo, aviso, gravar
+import luno_efeitos
+
+EXT_IMAGENS = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".bmp", ".ico", ".tif", ".tiff", ".avif"}
+EXT_AUDIO = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".opus", ".aac"}
+EXT_VIDEO = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"}
+
+CSS_MEDIA = b"""
+window { background-color: #1b1730; color: #edeaf6; }
+.barra-topo { background-color: #2a2447; border-bottom: 1px solid #4a4079; }
+.barra-topo button, .controles-media button { padding: 6px 12px; min-height: 34px; font-size: 12px; }
+button.btn-zoom { min-width: 40px; padding: 4px 8px; }
+label.subtle { color: #b9b2d6; font-size: 12px; }
+label.destaque { color: #f2b134; font-size: 12px; font-weight: 700; }
+label.titulo-midia { color: #edeaf6; font-size: 20px; font-weight: 700; }
+label.tempo-media { color: #edeaf6; font-size: 12px; font-family: Monospace; }
+label.zoom-label { color: #f2b134; font-weight: 700; min-width: 50px; }
+.barra-inferior { background-color: #241f3d; border-top: 1px solid #4a4079; }
+.caixa-controles { background-color: #2a2447; border: 1px solid #4a4079; border-radius: 12px; }
+textview text { background-color: #1b1730; }
+"""
+
+
+def eh_imagem(caminho):
+    if os.path.isdir(caminho):
+        return False
+    if os.path.splitext(caminho)[1].lower() in EXT_IMAGENS:
+        return True
+    tipo = Gio.content_type_guess(caminho, None)[0] or ""
+    return tipo.startswith("image/")
+
+
+def eh_video(caminho):
+    if os.path.splitext(caminho)[1].lower() in EXT_VIDEO:
+        return True
+    tipo = Gio.content_type_guess(caminho, None)[0] or ""
+    return tipo.startswith("video/")
+
+
+def eh_midia(caminho):
+    if os.path.isdir(caminho):
+        return False
+    ext = os.path.splitext(caminho)[1].lower()
+    if ext in EXT_AUDIO or ext in EXT_VIDEO:
+        return True
+    tipo = Gio.content_type_guess(caminho, None)[0] or ""
+    return tipo.startswith(("audio/", "video/"))
+
+
+def formatar_tempo(segundos):
+    """Formata segundos como MM:SS (ou H:MM:SS para faixas longas)."""
+    seg = max(0, int(segundos or 0))
+    h, resto = divmod(seg, 3600)
+    m, s = divmod(resto, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+
+
+def normalizar_caminho(valor):
+    if valor.startswith("file://"):
+        valor = urllib.parse.unquote(urllib.parse.urlparse(valor).path)
+    return os.path.abspath(os.path.expanduser(valor))
+
+
+class Media(Gtk.Window):
+    """Janela unificada do Luno Media (modo imagem e modo áudio/vídeo)."""
+
+    def __init__(self, arquivos_iniciais=None):
+        super().__init__(title="Luno Media", default_width=980, default_height=680)
+        estilo("luno-media")
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS_MEDIA)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+        self.modo = None
+        self.caminho = None
+        self._destruindo = False
+        self._limpo = False
+
+        # Estado do modo imagem
+        self.lista_imagens = []
+        self.indice_imagem = 0
+        self.pixbuf_original = None
+        self._pix_fonte = None
+        self._pixbuf_desenho = None
+        self.anim = None
+        self.anim_iter = None
+        self._timer_gif = None
+        self.rotacao = 0
+        self.zoom = 1.0
+        self.ajustar = True
+        self._info_timer = None
+        self._info_padrao_img = ""
+
+        # Estado do player GStreamer
+        self.player = None
+        self.bus = None
+        self._sig_bus = None
+        self._sig_sync = None
+        self.reproduzindo = False
+        self.tem_video = False
+        self.duracao_seg = 0.0
+        self._mudo = False
+        self._vol_antes_mudo = 1.0
+        self._atualizando_volume = False
+        self._timer_pos = None
+        self._criar_player()
+
+        raiz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.add(raiz)
+
+        # Barra superior comum
+        topo = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8,
+                       margin_start=8, margin_end=8, margin_top=6, margin_bottom=6)
+        topo.get_style_context().add_class("barra-topo")
+        b_abrir = Gtk.Button(label="Abrir", tooltip_text="Abrir imagem, áudio ou vídeo (Ctrl+O)")
+        b_abrir.connect("clicked", lambda _: self.abrir_dialogo())
+        topo.pack_start(b_abrir, False, False, 0)
+        self.lbl_titulo_arquivo = Gtk.Label(label="Nenhum arquivo aberto", xalign=1)
+        self.lbl_titulo_arquivo.get_style_context().add_class("subtle")
+        topo.pack_end(self.lbl_titulo_arquivo, True, True, 8)
+        raiz.pack_start(topo, False, False, 0)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(luno_efeitos.duracao())
+        raiz.pack_start(self.stack, True, True, 0)
+
+        self._montar_modo_imagem()
+        self._montar_modo_midia()
+
+        self._instalar_atalhos()
+        self.connect("delete-event", self._ao_fechar)
+        self.connect("destroy", self._ao_destruir)
+
+        self._timer_pos = GLib.timeout_add(250, self._atualizar_progresso)
+        self.show_all()
+        self.stack.set_visible_child_name("imagem")
+
+        abertos = False
+        for arq in arquivos_iniciais or []:
+            if self.abrir_caminho(arq):
+                abertos = True
+                break  # abre o primeiro arquivo informado e prepara a pasta ao redor
+        if not abertos:
+            self.lbl_vazio_img.show()
+
+    # ------------------------------------------------------------- construção da UI
+    def _montar_botao_icone(self, icone, texto, dica, acao):
+        b = Gtk.Button(tooltip_text=dica)
+        cx = Gtk.Box(spacing=6)
+        img = Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.MENU)
+        lb = Gtk.Label(label=texto)
+        cx.pack_start(img, False, False, 0)
+        cx.pack_start(lb, False, False, 0)
+        b.add(cx)
+        b.connect("clicked", lambda _: acao())
+        return b, img, lb
+
+    def _montar_modo_imagem(self):
+        self.pagina_img = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        barra = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6,
+                        margin_start=8, margin_end=8, margin_top=4, margin_bottom=6)
+        barra.get_style_context().add_class("barra-topo")
+
+        for texto, dica, fn in (
+            ("Anterior", "Imagem anterior (←)", self.imagem_anterior),
+            ("Próxima", "Próxima imagem (→)", self.imagem_proxima),
+        ):
+            b = Gtk.Button(label=texto, tooltip_text=dica)
+            b.connect("clicked", lambda _, f=fn: f())
+            barra.pack_start(b, False, False, 0)
+
+        self.lbl_posicao_img = Gtk.Label(label="0 / 0", width_chars=7)
+        self.lbl_posicao_img.get_style_context().add_class("subtle")
+        barra.pack_start(self.lbl_posicao_img, False, False, 4)
+
+        barra.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 2)
+
+        b_menos = Gtk.Button(label="-", tooltip_text="Diminuir zoom (-)")
+        b_menos.get_style_context().add_class("btn-zoom")
+        b_menos.connect("clicked", lambda _: self.zoom_menos())
+        barra.pack_start(b_menos, False, False, 0)
+
+        self.lbl_zoom = Gtk.Label(label="100%")
+        self.lbl_zoom.get_style_context().add_class("zoom-label")
+        barra.pack_start(self.lbl_zoom, False, False, 0)
+
+        b_mais = Gtk.Button(label="+", tooltip_text="Aumentar zoom (+)")
+        b_mais.get_style_context().add_class("btn-zoom")
+        b_mais.connect("clicked", lambda _: self.zoom_mais())
+        barra.pack_start(b_mais, False, False, 0)
+
+        self.btn_ajustar = Gtk.Button(label="Ajustar à tela",
+                                      tooltip_text="Ajustar à janela automaticamente (0)")
+        self.btn_ajustar.connect("clicked", lambda _: self.ajustar_tela())
+        barra.pack_start(self.btn_ajustar, False, False, 0)
+
+        b_girar = Gtk.Button(label="Girar 90°", tooltip_text="Girar 90° no sentido horário (R)")
+        b_girar.connect("clicked", lambda _: self.girar_90())
+        barra.pack_start(b_girar, False, False, 0)
+
+        b_papel = Gtk.Button(label="Definir como Papel de Parede",
+                             tooltip_text="Usar esta imagem como papel de parede do LunoOS")
+        b_papel.get_style_context().add_class("confirmar")
+        b_papel.connect("clicked", lambda _: self.definir_papel_parede())
+        barra.pack_end(b_papel, False, False, 0)
+        self.pagina_img.pack_start(barra, False, False, 0)
+
+        sobre = Gtk.Overlay()
+        self.area_img = Gtk.DrawingArea()
+        self.area_img.connect("draw", self.desenhar_imagem)
+        self.area_img.connect("size-allocate", self._ao_redimensionar_img)
+        self.area_img.connect("scroll-event", self._ao_rolar_img)
+        sobre.add(self.area_img)
+
+        self.lbl_vazio_img = Gtk.Label(
+            label="Abra uma imagem (Ctrl+O) ou dê duplo clique numa foto no Luno Files\n"
+                  "Formatos: PNG, JPG, WebP, SVG, GIF")
+        self.lbl_vazio_img.set_justify(Gtk.Justification.CENTER)
+        self.lbl_vazio_img.set_line_wrap(True)
+        self.lbl_vazio_img.set_halign(Gtk.Align.CENTER)
+        self.lbl_vazio_img.set_valign(Gtk.Align.CENTER)
+        self.lbl_vazio_img.get_style_context().add_class("subtle")
+        sobre.add_overlay(self.lbl_vazio_img)
+        sobre.set_overlay_pass_through(self.lbl_vazio_img, True)
+        self.pagina_img.pack_start(sobre, True, True, 0)
+
+        rodape = Gtk.Box(margin_start=12, margin_end=12, margin_top=4, margin_bottom=4)
+        rodape.get_style_context().add_class("barra-inferior")
+        self.lbl_info_img = Gtk.Label(label="", xalign=0)
+        self.lbl_info_img.get_style_context().add_class("subtle")
+        rodape.pack_start(self.lbl_info_img, True, True, 0)
+        self.pagina_img.pack_start(rodape, False, False, 0)
+        self.stack.add_named(self.pagina_img, "imagem")
+
+    def _montar_modo_midia(self):
+        self.pagina_midia = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+
+        self.midia_centro = Gtk.Stack()
+        # Sem crossfade sobre o XID de vídeo (evita artefatos com overlay do X11).
+        self.midia_centro.set_transition_type(Gtk.StackTransitionType.NONE)
+
+        self.area_video = Gtk.DrawingArea()
+        self.area_video.connect("realize", lambda *_: GLib.idle_add(self._aplicar_window_handle))
+        self.area_video.connect("map", lambda *_: GLib.idle_add(self._aplicar_window_handle))
+        self.midia_centro.add_named(self.area_video, "video")
+
+        audio_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
+                            halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, margin=24)
+        icone_audio = Gtk.Image()
+        icone_audio.set_from_icon_name("audio-x-generic", Gtk.IconSize.DIALOG)
+        icone_audio.set_pixel_size(128)
+        audio_box.pack_start(icone_audio, False, False, 0)
+        self.lbl_titulo_audio = Gtk.Label(label="Nenhum áudio carregado")
+        self.lbl_titulo_audio.get_style_context().add_class("titulo-midia")
+        self.lbl_titulo_audio.set_justify(Gtk.Justification.CENTER)
+        self.lbl_titulo_audio.set_line_wrap(True)
+        self.lbl_titulo_audio.set_max_width_chars(60)
+        audio_box.pack_start(self.lbl_titulo_audio, False, False, 0)
+        sub_audio = Gtk.Label(label="Áudio · Luno Media")
+        sub_audio.get_style_context().add_class("subtle")
+        audio_box.pack_start(sub_audio, False, False, 0)
+        self.midia_centro.add_named(audio_box, "audio")
+        self.midia_centro.set_visible_child_name("audio")
+
+        self.pagina_midia.pack_start(self.midia_centro, True, True, 0)
+
+        cartao = Gtk.Box(margin_start=10, margin_end=10, margin_top=4, margin_bottom=10)
+        cartao.get_style_context().add_class("caixa-controles")
+        miolo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
+        cartao.add(miolo)
+
+        linha_prog = Gtk.Box(spacing=10)
+        self.lbl_tempo_atual = Gtk.Label(label="00:00")
+        self.lbl_tempo_atual.get_style_context().add_class("tempo-media")
+        self.barra_progresso = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.1)
+        self.barra_progresso.set_draw_value(False)
+        self.barra_progresso.set_hexpand(True)
+        self.barra_progresso.set_valign(Gtk.Align.CENTER)
+        self.barra_progresso.connect("change-value", self._ao_mudar_progresso)
+        self.lbl_tempo_total = Gtk.Label(label="00:00")
+        self.lbl_tempo_total.get_style_context().add_class("tempo-media")
+        linha_prog.pack_start(self.lbl_tempo_atual, False, False, 0)
+        linha_prog.pack_start(self.barra_progresso, True, True, 0)
+        linha_prog.pack_start(self.lbl_tempo_total, False, False, 0)
+        miolo.pack_start(linha_prog, False, False, 0)
+
+        linha_ctrl = Gtk.Box(spacing=8)
+        self.btn_play, self.btn_play_img, self.btn_play_lbl = self._montar_botao_icone(
+            "media-playback-start", "Reproduzir", "Reproduzir / Pausar (Espaço)", self.alternar_play)
+        linha_ctrl.pack_start(self.btn_play, False, False, 0)
+        btn_parar, _, _ = self._montar_botao_icone(
+            "media-playback-stop", "Parar", "Parar reprodução e voltar ao início", self.parar_reproducao)
+        linha_ctrl.pack_start(btn_parar, False, False, 0)
+
+        espaco = Gtk.Label(label="")
+        linha_ctrl.pack_start(espaco, True, True, 0)
+
+        self.btn_mudo, self.btn_mudo_img, _ = self._montar_botao_icone(
+            "audio-volume-high", "", "Ativar/desativar mudo (M)", self.alternar_mudo)
+        linha_ctrl.pack_start(self.btn_mudo, False, False, 0)
+        self.escala_volume = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 100.0, 1.0)
+        self.escala_volume.set_draw_value(False)
+        self.escala_volume.set_value(100.0)
+        self.escala_volume.set_size_request(110, -1)
+        self.escala_volume.set_valign(Gtk.Align.CENTER)
+        self.escala_volume.connect("value-changed", self._ao_mudar_volume)
+        linha_ctrl.pack_start(self.escala_volume, False, False, 0)
+        self.lbl_volume = Gtk.Label(label="100%", width_chars=5)
+        self.lbl_volume.get_style_context().add_class("subtle")
+        linha_ctrl.pack_start(self.lbl_volume, False, False, 0)
+        miolo.pack_start(linha_ctrl, False, False, 0)
+
+        self.lbl_status_media = Gtk.Label(label="", xalign=0)
+        self.lbl_status_media.get_style_context().add_class("subtle")
+        self.lbl_status_media.set_line_wrap(True)
+        miolo.pack_start(self.lbl_status_media, False, False, 0)
+
+        self.pagina_midia.pack_start(cartao, False, False, 0)
+        self.stack.add_named(self.pagina_midia, "midia")
+
+    # ------------------------------------------------------------- atalhos
+    def _instalar_atalhos(self):
+        # key-press-event da janela roda antes da navegação de foco do GTK e dos
+        # botões (garante Left/Right para fotos e Espaço único no player).
+        self.connect("key-press-event", self._ao_teclar)
+
+    def _ao_teclar(self, _widget, evento):
+        estado = evento.state & Gtk.accelerator_get_default_mod_mask()
+        if estado & Gdk.ModifierType.MOD1_MASK:
+            return False  # respeita atalhos do Openbox (Alt+F4, Alt+Tab...)
+        ctrl = bool(estado & Gdk.ModifierType.CONTROL_MASK)
+        kv = evento.keyval
+        kv_min = Gdk.keyval_to_lower(kv)
+        if ctrl:
+            if kv_min == Gdk.KEY_o:
+                self.abrir_dialogo()
+                return True
+            if kv_min == Gdk.KEY_w:
+                self.close()
+                return True
+            return False
+        if kv == Gdk.KEY_Left:
+            return self._tecla_esquerda()
+        if kv == Gdk.KEY_Right:
+            return self._tecla_direita()
+        if kv == Gdk.KEY_space:
+            return self.alternar_play()
+        if kv in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_KP_Add):
+            return self.zoom_mais()
+        if kv in (Gdk.KEY_minus, Gdk.KEY_KP_Subtract):
+            return self.zoom_menos()
+        if kv == Gdk.KEY_0:
+            return self.ajustar_tela()
+        if kv_min == Gdk.KEY_m:
+            return self.alternar_mudo()
+        if kv_min == Gdk.KEY_r:
+            return self.girar_90()
+        return False
+
+    def _tecla_esquerda(self):
+        if self.modo == "imagem":
+            return self.imagem_anterior()
+        if self.modo == "midia":
+            return self.buscar_relativo(-10.0)
+        return False
+
+    def _tecla_direita(self):
+        if self.modo == "imagem":
+            return self.imagem_proxima()
+        if self.modo == "midia":
+            return self.buscar_relativo(10.0)
+        return False
+
+    # ------------------------------------------------------------- abertura
+    def abrir_dialogo(self):
+        d = Gtk.FileChooserDialog(title="Abrir mídia", transient_for=self,
+                                  modal=True, action=Gtk.FileChooserAction.OPEN)
+        d.add_buttons("Cancelar", Gtk.ResponseType.CANCEL,
+                      "Abrir", Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        f_midia = Gtk.FileFilter()
+        f_midia.set_name("Imagens, áudio e vídeo")
+        for mime in ("image/*", "audio/*", "video/*"):
+            f_midia.add_mime_type(mime)
+        for ext in EXT_IMAGENS | EXT_AUDIO | EXT_VIDEO:
+            f_midia.add_pattern(f"*{ext}")
+        d.add_filter(f_midia)
+        f_img = Gtk.FileFilter()
+        f_img.set_name("Imagens")
+        f_img.add_mime_type("image/*")
+        for ext in EXT_IMAGENS:
+            f_img.add_pattern(f"*{ext}")
+        d.add_filter(f_img)
+        todos = Gtk.FileFilter()
+        todos.set_name("Todos os arquivos")
+        todos.add_pattern("*")
+        d.add_filter(todos)
+        caminho = d.get_filename() if d.run() == Gtk.ResponseType.OK else None
+        d.destroy()
+        if caminho:
+            self.abrir_caminho(caminho)
+        return True
+
+    def abrir_caminho(self, valor):
+        caminho = normalizar_caminho(valor)
+        if os.path.isdir(caminho):
+            aviso(self, "Selecione uma imagem, música ou vídeo.")
+            return False
+        if eh_imagem(caminho):
+            return self._abrir_imagem(caminho, atualizar_lista=True)
+        if eh_midia(caminho):
+            return self._abrir_midia(caminho)
+        aviso(self, "Formato não suportado pelo Luno Media.\n"
+                    "Imagens: PNG, JPG, WebP, SVG, GIF · Áudio/Vídeo: MP3, WAV, OGG, MP4, MKV, WebM.")
+        return False
+
+    # ------------------------------------------------------------- modo imagem
+    def _parar_timer_gif(self):
+        if self._timer_gif is not None:
+            GLib.source_remove(self._timer_gif)
+            self._timer_gif = None
+        self.anim_iter = None
+        self.anim = None
+
+    def _escanear_imagens(self, pasta, atual):
+        try:
+            nomes = sorted(os.listdir(pasta), key=str.lower)
+            lista = [os.path.join(pasta, n) for n in nomes
+                     if eh_imagem(os.path.join(pasta, n))]
+        except OSError:
+            lista = []
+        if not lista:
+            lista = [atual]
+        real = os.path.realpath(atual)
+        self.indice_imagem = next((i for i, p in enumerate(lista)
+                                  if os.path.realpath(p) == real), 0)
+        self.lista_imagens = lista
+
+    def _abrir_imagem(self, caminho, atualizar_lista=True, indice=None):
+        # Carrega primeiro em variáveis locais: falha não derruba o conteúdo atual.
+        novo_anim, novo_iter, pix_original, nova_fonte = None, None, None, None
+        try:
+            if caminho.lower().endswith(".gif"):
+                anim = GdkPixbuf.PixbufAnimation.new_from_file(caminho)
+                if not anim.is_static_image():
+                    novo_anim = anim
+                    novo_iter = anim.get_iter(None)
+                    nova_fonte = novo_iter.get_pixbuf()
+            if nova_fonte is None:
+                pix_original = GdkPixbuf.Pixbuf.new_from_file(caminho)
+                nova_fonte = pix_original
+        except (GLib.Error, OSError, ValueError) as erro:
+            print(f"Falha ao abrir imagem {caminho}: {erro}", file=sys.stderr)
+            aviso(self, f"Não foi possível abrir a imagem {os.path.basename(caminho)}:\n{erro}")
+            return False
+
+        self._parar_timer_gif()
+        self._parar_midia_interna()
+        self.modo = "imagem"
+        self.caminho = caminho
+        self.rotacao = 0
+        self.ajustar = True
+        self.zoom = 1.0
+        if atualizar_lista:
+            self._escanear_imagens(os.path.dirname(caminho), caminho)
+        elif indice is not None:
+            self.indice_imagem = indice
+        else:
+            self.indice_imagem = next((i for i, p in enumerate(self.lista_imagens)
+                                      if os.path.realpath(p) == os.path.realpath(caminho)),
+                                      self.indice_imagem)
+
+        self.anim = novo_anim
+        self.anim_iter = novo_iter
+        self.pixbuf_original = pix_original
+        self._pix_fonte = nova_fonte
+        self._atualizar_pixbuf_rot()
+        self.lbl_vazio_img.hide()
+        self.btn_ajustar.get_style_context().add_class("ativo")
+        self.stack.set_transition_duration(luno_efeitos.duracao())
+        self.stack.set_visible_child_name("imagem")
+        self.area_img.queue_draw()
+        self._atualizar_labels_imagem()
+        if self.anim_iter is not None:
+            self._agendar_gif()
+        return True
+
+    def _atualizar_pixbuf_rot(self):
+        if self._pix_fonte is None:
+            self._pixbuf_desenho = None
+            return
+        pix = self._pix_fonte
+        for _ in range(self.rotacao // 90):
+            pix = pix.rotate_simple(GdkPixbuf.PixbufRotation.CLOCKWISE)
+        self._pixbuf_desenho = pix
+
+    def _agendar_gif(self):
+        if self.anim_iter is None or self._destruindo:
+            return
+        delay = self.anim_iter.get_delay_time()
+        if delay is None or delay < 0:
+            delay = 100
+        self._timer_gif = GLib.timeout_add(max(20, delay), self._tick_gif)
+
+    def _tick_gif(self):
+        self._timer_gif = None
+        if self.modo != "imagem" or self.anim_iter is None or self._destruindo:
+            return False
+        if not self.anim_iter.advance(None):
+            return False
+        self._pix_fonte = self.anim_iter.get_pixbuf()
+        self._atualizar_pixbuf_rot()
+        self.area_img.queue_draw()
+        self._agendar_gif()
+        return False
+
+    def _escala_atual(self, larg_area=None, alt_area=None):
+        pix = self._pixbuf_desenho
+        if pix is None:
+            return 1.0
+        iw, ih = pix.get_width(), pix.get_height()
+        if iw <= 0 or ih <= 0:
+            return 1.0
+        if self.ajustar:
+            w = larg_area if larg_area is not None else self.area_img.get_allocated_width()
+            h = alt_area if alt_area is not None else self.area_img.get_allocated_height()
+            if w <= 10 or h <= 10:
+                return self.zoom
+            return max(min((w - 24) / iw, (h - 24) / ih), 0.01)
+        return self.zoom
+
+    def desenhar_imagem(self, widget, cr):
+        w, h = widget.get_allocated_width(), widget.get_allocated_height()
+        cr.set_source_rgb(27 / 255, 23 / 255, 48 / 255)  # #1b1730
+        cr.rectangle(0, 0, w, h)
+        cr.fill()
+        pix = self._pixbuf_desenho
+        if pix is None or pix.get_width() <= 0 or pix.get_height() <= 0:
+            return True
+        escala = self._escala_atual(w, h)
+        dw, dh = pix.get_width() * escala, pix.get_height() * escala
+        x, y = (w - dw) / 2.0, (h - dh) / 2.0
+        cr.save()
+        cr.translate(x, y)
+        cr.scale(escala, escala)
+        Gdk.cairo_set_source_pixbuf(cr, pix, 0, 0)
+        padrao = cr.get_source()
+        if isinstance(padrao, cairo.SurfacePattern):
+            padrao.set_filter(cairo.FILTER_BILINEAR)
+        cr.paint()
+        cr.restore()
+        return True
+
+    def _ao_redimensionar_img(self, widget, _aloc):
+        self._atualizar_zoom_label()
+        widget.queue_draw()
+
+    def _ao_rolar_img(self, widget, evento):
+        if self.modo != "imagem" or self._pixbuf_desenho is None:
+            return False
+        if evento.direction == Gdk.ScrollDirection.UP:
+            return self.zoom_mais()
+        if evento.direction == Gdk.ScrollDirection.DOWN:
+            return self.zoom_menos()
+        return False
+
+    def _atualizar_zoom_label(self):
+        if self._pixbuf_desenho is None:
+            self.lbl_zoom.set_text("—")
+            return
+        self.lbl_zoom.set_text(f"{round(self._escala_atual() * 100)}%")
+        ctx = self.btn_ajustar.get_style_context()
+        if self.ajustar:
+            ctx.add_class("ativo")
+        else:
+            ctx.remove_class("ativo")
+
+    def _atualizar_labels_imagem(self):
+        nome = os.path.basename(self.caminho) if self.caminho else "Nenhuma imagem"
+        self.lbl_titulo_arquivo.set_text(nome)
+        self.set_title(f"{nome} — Luno Media")
+        total = len(self.lista_imagens) if self.lista_imagens else 0
+        pos = self.indice_imagem + 1 if total else 0
+        self.lbl_posicao_img.set_text(f"{pos} / {total}")
+        if self._pixbuf_desenho is not None:
+            self._info_padrao_img = (f"{self._pixbuf_desenho.get_width()} × "
+                                     f"{self._pixbuf_desenho.get_height()} px")
+            self.lbl_info_img.set_text(self._info_padrao_img)
+        self._atualizar_zoom_label()
+
+    def imagem_anterior(self):
+        if self.modo != "imagem" or not self.lista_imagens:
+            return False
+        prox = (self.indice_imagem - 1) % len(self.lista_imagens)
+        return self._abrir_imagem(self.lista_imagens[prox], atualizar_lista=False, indice=prox)
+
+    def imagem_proxima(self):
+        if self.modo != "imagem" or not self.lista_imagens:
+            return False
+        prox = (self.indice_imagem + 1) % len(self.lista_imagens)
+        return self._abrir_imagem(self.lista_imagens[prox], atualizar_lista=False, indice=prox)
+
+    def zoom_mais(self):
+        if self.modo != "imagem" or self._pixbuf_desenho is None:
+            return False
+        if self.ajustar:
+            self.zoom = self._escala_atual()
+        self.zoom = min(max(self.zoom * 1.25, 0.05), 20.0)
+        self.ajustar = False
+        self._atualizar_zoom_label()
+        self.area_img.queue_draw()
+        return True
+
+    def zoom_menos(self):
+        if self.modo != "imagem" or self._pixbuf_desenho is None:
+            return False
+        if self.ajustar:
+            self.zoom = self._escala_atual()
+        self.zoom = min(max(self.zoom / 1.25, 0.05), 20.0)
+        self.ajustar = False
+        self._atualizar_zoom_label()
+        self.area_img.queue_draw()
+        return True
+
+    def ajustar_tela(self):
+        if self.modo != "imagem" or self._pixbuf_desenho is None:
+            return False
+        self.ajustar = True
+        self._atualizar_zoom_label()
+        self.area_img.queue_draw()
+        return True
+
+    def girar_90(self):
+        if self.modo != "imagem" or self._pix_fonte is None:
+            return False
+        self.rotacao = (self.rotacao + 90) % 360
+        self._atualizar_pixbuf_rot()
+        self._atualizar_labels_imagem()
+        self.area_img.queue_draw()
+        return True
+
+    def definir_papel_parede(self):
+        if self.modo != "imagem" or not self.caminho or not os.path.isfile(self.caminho):
+            aviso(self, "Abra uma imagem antes de definir o papel de parede.")
+            return False
+        caminho = os.path.abspath(self.caminho)
+        try:
+            # Atualiza ~/.config/luno/aparencia.json preservando as cores e
+            # avisando o meu-shell (que acompanha o mtime a cada segundo).
+            gravar("aparencia.json", imagem=caminho)
+        except (OSError, TypeError, ValueError) as erro:
+            aviso(self, f"Não foi possível atualizar o papel de parede:\n{erro}")
+            return False
+        self.lbl_info_img.set_text(
+            f"Papel de parede atualizado: {os.path.basename(caminho)}")
+        ctx = self.lbl_info_img.get_style_context()
+        ctx.remove_class("subtle")
+        ctx.add_class("destaque")
+        if self._info_timer is not None:
+            GLib.source_remove(self._info_timer)
+        self._info_timer = GLib.timeout_add_seconds(4, self._restaurar_info_img)
+        return True
+
+    def _restaurar_info_img(self):
+        self._info_timer = None
+        if self._destruindo:
+            return False
+        ctx = self.lbl_info_img.get_style_context()
+        ctx.remove_class("destaque")
+        ctx.add_class("subtle")
+        self.lbl_info_img.set_text(self._info_padrao_img)
+        return False
+
+    # ------------------------------------------------------------- GStreamer / modo mídia
+    def _criar_player(self):
+        self.player = Gst.ElementFactory.make("playbin", "player")
+        self._atualizando_progresso = False
+        if self.player is None:
+            print("Luno Media: elemento GStreamer 'playbin' indisponível.", file=sys.stderr)
+            return
+        self.bus = self.player.get_bus()
+        self.bus.add_signal_watch()
+        if hasattr(self.bus, "enable_sync_message_emission"):
+            self.bus.enable_sync_message_emission()
+        self._sig_bus = self.bus.connect("message", self._ao_msg_bus)
+        self._sig_sync = self.bus.connect("sync-message::element", self._ao_sync_msg)
+
+    def _abrir_midia(self, caminho):
+        if self.player is None:
+            aviso(self, "O GStreamer (playbin) não está disponível no sistema.")
+            return False
+
+        self._parar_timer_gif()
+        self.player.set_state(Gst.State.NULL)
+        self.modo = "midia"
+        self.caminho = caminho
+        self.reproduzindo = False
+        self.duracao_seg = 0.0
+        self.tem_video = eh_video(caminho)
+        self._mudo = False
+        self.escala_volume.set_value(100.0)
+        self.player.set_property("volume", 1.0)
+        self.player.set_property("mute", False)
+
+        nome = os.path.basename(caminho)
+        self.midia_centro.set_visible_child_name("video" if self.tem_video else "audio")
+        self.lbl_titulo_audio.set_text(nome)
+        self.lbl_titulo_arquivo.set_text(nome)
+        self.set_title(f"{nome} — Luno Media")
+        self._atualizando_progresso = True
+        self.barra_progresso.set_range(0.0, 1.0)
+        self.barra_progresso.set_value(0.0)
+        self._atualizando_progresso = False
+        self.lbl_tempo_atual.set_text("00:00")
+        self.lbl_tempo_total.set_text("00:00")
+        self.lbl_status_media.set_text(f"Abrindo {nome}…")
+
+        self.stack.set_transition_duration(luno_efeitos.duracao())
+        self.stack.set_visible_child_name("midia")
+
+        self.player.set_property("uri", Gio.File.new_for_path(caminho).get_uri())
+        self.reproduzindo = True
+        self.player.set_state(Gst.State.PLAYING)
+        self.lbl_status_media.set_text("Reproduzindo")
+        self._atualizar_botao_play()
+        if self.tem_video:
+            GLib.idle_add(self._aplicar_window_handle)
+        return True
+
+    def _parar_midia_interna(self):
+        """Para o player sem tocar nos widgets de mídia (usado ao trocar p/ imagem)."""
+        self.reproduzindo = False
+        if self.player is not None:
+            self.player.set_state(Gst.State.NULL)
+        self._atualizar_botao_play()
+
+    def _atualizar_botao_play(self):
+        if not hasattr(self, "btn_play"):
+            return
+        if self.reproduzindo:
+            self.btn_play_img.set_from_icon_name("media-playback-pause", Gtk.IconSize.MENU)
+            self.btn_play_lbl.set_text("Pausar")
+        else:
+            self.btn_play_img.set_from_icon_name("media-playback-start", Gtk.IconSize.MENU)
+            self.btn_play_lbl.set_text("Reproduzir")
+
+    def alternar_play(self):
+        if self.modo != "midia" or self.player is None or not self.caminho:
+            return False
+        if self.reproduzindo:
+            self.player.set_state(Gst.State.PAUSED)
+            self.reproduzindo = False
+            self.lbl_status_media.set_text("Pausado")
+        else:
+            ok_p, pos = self.player.query_position(Gst.Format.TIME)
+            if ok_p and pos is not None and self.duracao_seg > 0:
+                if pos >= (self.duracao_seg - 0.05) * Gst.SECOND:
+                    self.player.seek_simple(Gst.Format.TIME,
+                                            Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+            self.player.set_state(Gst.State.PLAYING)
+            self.reproduzindo = True
+            self.lbl_status_media.set_text("Reproduzindo")
+        self._atualizar_botao_play()
+        return True
+
+    def parar_reproducao(self):
+        if self.modo != "midia" or self.player is None:
+            return False
+        self.player.set_state(Gst.State.NULL)
+        self.reproduzindo = False
+        self._atualizando_progresso = True
+        self.barra_progresso.set_value(0.0)
+        self._atualizando_progresso = False
+        self.lbl_tempo_atual.set_text("00:00")
+        self.lbl_status_media.set_text("Reprodução parada")
+        self._atualizar_botao_play()
+        return True
+
+    def _buscar_seg(self, segundos):
+        if self.modo != "midia" or self.player is None:
+            return False
+        limite = max(self.duracao_seg, segundos, 0.0)
+        seg = min(max(float(segundos), 0.0), limite)
+        ok = self.player.seek_simple(Gst.Format.TIME,
+                                     Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
+                                     int(seg * Gst.SECOND))
+        if ok:
+            self._atualizando_progresso = True
+            self.barra_progresso.set_value(seg)
+            self._atualizando_progresso = False
+            self.lbl_tempo_atual.set_text(formatar_tempo(seg))
+        return bool(ok)
+
+    def buscar_relativo(self, delta):
+        if self.modo != "midia" or self.player is None:
+            return False
+        ok_p, pos = self.player.query_position(Gst.Format.TIME)
+        base = pos / Gst.SECOND if ok_p and pos is not None and pos >= 0 else self.barra_progresso.get_value()
+        alvo = base + delta
+        if self.duracao_seg > 0:
+            alvo = min(max(alvo, 0.0), self.duracao_seg)
+        return self._buscar_seg(alvo)
+
+    def _ao_mudar_progresso(self, scale, _tipo_scroll, valor):
+        if getattr(self, "_atualizando_progresso", False):
+            return True
+        if self.modo != "midia" or self.player is None or self.duracao_seg <= 0:
+            return True
+        valor = max(0.0, min(float(valor), self.duracao_seg))
+        self._atualizando_progresso = True
+        scale.set_value(valor)
+        self._atualizando_progresso = False
+        self.lbl_tempo_atual.set_text(formatar_tempo(valor))
+        self._buscar_seg(valor)
+        return True
+
+    def _atualizar_progresso(self):
+        if self._destruindo:
+            return False
+        if self.modo != "midia" or self.player is None or not self.caminho:
+            return True
+        ok_d, dur = self.player.query_duration(Gst.Format.TIME)
+        if ok_d and dur is not None and 0 < dur < (1 << 62):
+            dur_s = dur / Gst.SECOND
+            if self.duracao_seg == 0.0 or abs(dur_s - self.duracao_seg) > 0.05:
+                self.duracao_seg = dur_s
+                self.barra_progresso.set_range(0.0, max(dur_s, 0.1))
+                self.lbl_tempo_total.set_text(formatar_tempo(dur_s))
+        ok_p, pos = self.player.query_position(Gst.Format.TIME)
+        if ok_p and pos is not None and 0 <= pos < (1 << 62):
+            pos_s = pos / Gst.SECOND
+            self._atualizando_progresso = True
+            self.barra_progresso.set_value(min(pos_s, self.duracao_seg) if self.duracao_seg > 0 else pos_s)
+            self._atualizando_progresso = False
+            self.lbl_tempo_atual.set_text(formatar_tempo(pos_s))
+        return True
+
+    def _ao_mudar_volume(self, escala):
+        if self._atualizando_volume:
+            return
+        valor = escala.get_value()
+        self.lbl_volume.set_text(f"{int(round(valor))}%")
+        if valor > 0 and self._mudo:
+            self._mudo = False
+            if self.player is not None:
+                self.player.set_property("mute", False)
+        if self.player is not None:
+            self.player.set_property("volume", max(0.0, min(valor / 100.0, 1.0)))
+        self._atualizar_icone_volume()
+
+    def _atualizar_icone_volume(self):
+        valor = self.escala_volume.get_value()
+        if self._mudo or valor <= 0:
+            icone = "audio-volume-muted"
+        elif valor < 35:
+            icone = "audio-volume-low"
+        elif valor < 70:
+            icone = "audio-volume-medium"
+        else:
+            icone = "audio-volume-high"
+        self.btn_mudo_img.set_from_icon_name(icone, Gtk.IconSize.MENU)
+
+    def alternar_mudo(self):
+        if self.player is None:
+            return False
+        self._mudo = not self._mudo
+        self.player.set_property("mute", self._mudo)
+        self._atualizar_icone_volume()
+        return True
+
+    def _xid_video(self):
+        if not self.area_video.get_realized():
+            return None
+        janela = self.area_video.get_window()
+        if janela is None or not hasattr(janela, "get_xid"):
+            return None
+        return janela.get_xid()
+
+    @staticmethod
+    def _elementos_recursivo(obj):
+        if not isinstance(obj, Gst.Bin):
+            return
+        it = obj.iterate_elements()
+        while True:
+            res, filho = it.next()
+            if res == Gst.IteratorResult.RESYNC:
+                it.resync()
+                continue
+            if res != Gst.IteratorResult.OK or filho is None:
+                break
+            yield filho
+            yield from Media._elementos_recursivo(filho)
+
+    def _aplicar_window_handle(self):
+        if self._destruindo or self.player is None:
+            return False
+        xid = self._xid_video()
+        if xid is None:
+            return False
+        for el in self._elementos_recursivo(self.player):
+            if hasattr(el, "set_window_handle"):
+                try:
+                    el.set_window_handle(xid)
+                except Exception as erro:
+                    print(f"Luno Media: falha ao aplicar XID: {erro}", file=sys.stderr)
+        return False
+
+    def _ao_sync_msg(self, _bus, msg):
+        if msg.type == Gst.MessageType.ELEMENT:
+            st = msg.get_structure()
+            if st is not None and st.get_name() == "prepare-window-handle":
+                xid = self._xid_video()
+                if xid is not None and hasattr(msg.src, "set_window_handle"):
+                    try:
+                        msg.src.set_window_handle(xid)
+                    except Exception:
+                        pass
+        return None
+
+    def _ao_msg_bus(self, _bus, msg):
+        if self._destruindo or self.player is None:
+            return True
+        if msg.type == Gst.MessageType.ERROR:
+            err, debug = msg.parse_error()
+            self.reproduzindo = False
+            self.player.set_state(Gst.State.NULL)
+            self.lbl_status_media.set_text(f"Erro ao reproduzir: {err.message}")
+            print(f"Luno Media (GStreamer): {err.message}\n{debug or ''}", file=sys.stderr)
+            self._atualizar_botao_play()
+        elif msg.type == Gst.MessageType.EOS:
+            self.reproduzindo = False
+            self.player.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+            self.player.set_state(Gst.State.PAUSED)
+            self.lbl_status_media.set_text("Reprodução concluída")
+            self._atualizar_botao_play()
+        elif msg.type == Gst.MessageType.ASYNC_DONE:
+            self._aplicar_window_handle()
+        elif msg.type == Gst.MessageType.STATE_CHANGED and msg.src == self.player:
+            _ant, novo, _pend = msg.parse_state_changed()
+            if novo == Gst.State.PLAYING:
+                self._aplicar_window_handle()
+        return True
+
+    # ------------------------------------------------------------- ciclo de vida
+    def _ao_fechar(self, *_):
+        return False
+
+    def _ao_destruir(self, *_):
+        if self._limpo:
+            return
+        self._limpo = True
+        self._destruindo = True
+        for attr in ("_timer_gif", "_timer_pos", "_info_timer"):
+            fonte = getattr(self, attr, None)
+            if fonte is not None:
+                GLib.source_remove(fonte)
+                setattr(self, attr, None)
+        if self.bus is not None:
+            for sid in (self._sig_bus, self._sig_sync):
+                try:
+                    if sid:
+                        self.bus.disconnect(sid)
+                except Exception:
+                    pass
+            self.bus.remove_signal_watch()
+        if self.player is not None:
+            self.player.set_state(Gst.State.NULL)
+            self.player = None
+        self.bus = None
+        self.anim_iter = None
+        self.anim = None
+        if Gtk.main_level() > 0:
+            Gtk.main_quit()
+
+
+def main():
+    arquivos = [a for a in sys.argv[1:] if a != "--"]
+    Media(arquivos)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()
