@@ -3,6 +3,8 @@
 import json
 import os
 import subprocess
+import sys
+import threading
 import time
 
 import cairo
@@ -246,21 +248,42 @@ class Shell(Gtk.Window):
             f"{DIAS[agora.tm_wday]}, {agora.tm_mday} de {MESES[agora.tm_mon - 1]} de {agora.tm_year}")
         return True
 
+    def _fundo(self, trabalho, aplicar):
+        """Roda trabalho em thread de fundo; aplica o resultado na thread GTK."""
+        def alvo():
+            try:
+                resultado = trabalho()
+            except Exception as e:
+                resultado = ("erro", str(e))
+            GLib.idle_add(aplicar, resultado)
+        threading.Thread(target=alvo, daemon=True).start()
+
     def atualizar_status(self):
-        self.status.set_text(f"{estado_rede()}   ·   {estado_som()}")
+        def trabalho():
+            return f"{estado_rede()}   ·   {estado_som()}"
+        def aplicar(txt):
+            self.status.set_text(txt)
+            return True
+        self._fundo(trabalho, aplicar)
         return True
 
     def atualizar_indicadores(self):
         """Marca na dock os aplicativos que estão em execução."""
-        for nome, b in self.botoes.items():
-            ativo = app_rodando(nome)
-            ctx = b.get_style_context()
-            if ativo:
-                ctx.add_class("ativo")
-            else:
-                ctx.remove_class("ativo")
-        rede, som = estado_rede(), estado_som()
-        self.badge.set_text(f"{rede}   |   {som}")
+        def trabalho():
+            ativos = {nome: app_rodando(nome) for nome in self.botoes}
+            rede, som = estado_rede(), estado_som()
+            return ativos, f"{rede}   |   {som}"
+        def aplicar(res):
+            ativos, txt = res
+            for nome, b in self.botoes.items():
+                ctx = b.get_style_context()
+                if ativos.get(nome):
+                    ctx.add_class("ativo")
+                else:
+                    ctx.remove_class("ativo")
+            self.badge.set_text(txt)
+            return True
+        self._fundo(trabalho, aplicar)
         return True
 
 
