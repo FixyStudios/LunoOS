@@ -391,6 +391,46 @@ def atalhos_sobre():
     GLib.timeout_add_seconds(2, atualizar)
     return p
 
+def abrir_app(janela, comando):
+    try:
+        subprocess.Popen([comando], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as erro:
+        aviso(janela, f"Não foi possível abrir {comando}:\n{erro}")
+
+# ---------------------------------------------------------------- modo dev
+def modo_dev(janela):
+    p = pagina()
+    secao(p, "Modo Dev")
+    p.pack_start(Gtk.Label(label="Atalhos rápidos para desenvolvimento e ferramentas nativas:",
+                           xalign=0, wrap=True), False, False, 0)
+    for nome, desc, comando in (
+        ("Luno Code", "IDE leve com explorador, busca global, Git e terminal integrado", "luno-code"),
+        ("Luno Edit", "Editor de texto e código com abas e busca/substituição", "luno-edit"),
+        ("Luno Terminal", "Terminal nativo com abas (VTE)", "luno-terminal"),
+        ("Luno Files", "Gerenciador de arquivos do LunoOS", "luno-files"),
+        ("Luno Tasks", "Desempenho e processos em tempo real", "luno-tasks"),
+    ):
+        linha = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
+                        margin_top=4, margin_bottom=4)
+        textos = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        textos.pack_start(Gtk.Label(label=nome, xalign=0), False, False, 0)
+        sub = Gtk.Label(label=desc, xalign=0, wrap=True)
+        sub.get_style_context().add_class("dev-desc")
+        textos.pack_start(sub, False, False, 0)
+        linha.pack_start(textos, True, True, 0)
+        b = Gtk.Button(label="Abrir")
+        b.connect("clicked", lambda _, c=comando: abrir_app(janela, c))
+        linha.pack_end(b, False, False, 0)
+        p.pack_start(linha, False, False, 0)
+
+    secao(p, "Configuração e atalhos")
+    p.pack_start(Gtk.Label(label="Arquivos em ~/.config/luno/ (aparencia.json, ponteiro.json, "
+                                 "efeitos.json). No Luno Code use Ctrl+Shift+P para a paleta "
+                                 "de comandos e Ctrl+` para o terminal integrado.",
+                           xalign=0, wrap=True, selectable=True), False, False, 0)
+    return p
+
 # ---------------------------------------------------------------- montagem
 estilo("luno-settings")
 j = Gtk.Window(title="Configurações", default_width=740, default_height=560)
@@ -402,6 +442,7 @@ paginas = [
     ("Rede & Bluetooth", rede_bluetooth(j)),
     ("Som", som(j)),
     ("Atalhos & Sobre", atalhos_sobre()),
+    ("Modo Dev", modo_dev(j)),
 ]
 for titulo, pagina_ in paginas:
     rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -413,4 +454,6 @@ if "--rede" in sys.argv:
     abas.set_current_page(2)
 if "--sobre" in sys.argv:
     abas.set_current_page(4)
+if "--dev" in sys.argv:
+    abas.set_current_page(5)
 Gtk.main()

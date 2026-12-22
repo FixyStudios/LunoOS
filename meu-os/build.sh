@@ -89,7 +89,7 @@ msg "4/6 Aplicando a personalização"
 cp -r --preserve=mode "$DIR/rootfs/." "$ROOT/"
 mkdir -p "$ROOT/etc/xdg"
 cp "$DIR/rootfs/etc/skel/.config/mimeapps.list" "$ROOT/etc/xdg/mimeapps.list"
-chmod 755 "$ROOT/usr/local/bin/meu-shell" "$ROOT/usr/local/bin/luno-ponteiro" "$ROOT"/usr/local/bin/luno-{files,terminal,settings,tasks,edit,media} "$ROOT/etc/skel/.config/openbox/autostart" "$ROOT/usr/local/sbin/luno-otimizar-memoria"
+chmod 755 "$ROOT/usr/local/bin/meu-shell" "$ROOT/usr/local/bin/luno-ponteiro" "$ROOT"/usr/local/bin/luno-{files,terminal,settings,tasks,edit,media,code} "$ROOT/etc/skel/.config/openbox/autostart" "$ROOT/usr/local/sbin/luno-otimizar-memoria"
 chmod 440 "$ROOT/etc/sudoers.d/meu-os"
 sed -i "s/@USUARIO@/$USUARIO/g" \
     "$ROOT/etc/systemd/system/getty@tty1.service.d/autologin.conf" \

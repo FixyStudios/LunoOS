@@ -32,9 +32,13 @@ Guia para quem quer entender, desenvolver ou contribuir com o **LunoOS**.
   (busca, ordenação, finalizar com SIGTERM/SIGKILL e confirmação para críticos).
 - **Luno Edit** (`luno-edit`): GtkSourceView com abas, destaque de sintaxe, busca/substituição (`Ctrl+F`).
 - **Luno Media** (`luno-media`): imagens (GdkPixbuf/Cairo) e áudio/vídeo (GStreamer `playbin`).
-- **Luno Code** (em desenvolvimento): IDE leve futura.
+- **Luno Code** (`luno-code`): IDE leve com Activity Bar, Explorador (árvore, menu de contexto),
+  Busca Global (`Ctrl+Shift+F`), Git (branch/status/commit/push), abas com indicador `•`,
+  auto-indentação e fechamento de pares, busca interna (`Ctrl+F`), terminal integrado VTE e
+  Saída/Execução (`Ctrl+\``), execução rápida (`F5`/▶) e Paleta de Comandos (`Ctrl+Shift+P`).
 - **Modo Dev:** o shell/ponteiro leem `~/.config/luno/*.json` (aparencia, ponteiro);
-  alterações são aplicadas na hora pelo `luno-ponteiro` (watch de mtime).
+  alterações são aplicadas na hora pelo `luno-ponteiro` (watch de mtime). O `luno-settings`
+  também tem a aba **Modo Dev** com atalhos rápidos para Luno Code/Edit/Terminal/Files/Tasks.
 
 ## 🗂️ Estrutura do `meu-os/`
 

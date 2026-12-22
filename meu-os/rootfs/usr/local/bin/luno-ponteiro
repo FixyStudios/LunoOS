@@ -28,6 +28,7 @@ PADRAO = {"tamanho": 24, "cor": "#f2b134", "ctrl": True, "agitar": True,
           "cantos": True}
 APPS_LUNO = (
     ("Luno Files", ("luno-files",), "system-file-manager"),
+    ("Luno Code", ("luno-code",), "applications-development"),
     ("Luno Edit", ("luno-edit",), "accessories-text-editor"),
     ("Luno Media", ("luno-media",), "multimedia-player"),
     ("Luno Terminal", ("luno-terminal",), "utilities-terminal"),
@@ -38,6 +39,7 @@ APPS_CONTROLES = tuple(a for a in APPS_LUNO if a[1][0] in
                        ("luno-files", "luno-terminal", "luno-settings", "luno-tasks"))
 PALAVRAS_SPOTLIGHT = {
     "luno-files": "arquivos pastas explorador gerenciador lixeira compactar extrair",
+    "luno-code": "ide codigo código editor desenvolvimento programacao programação git terminal executar compilar python c java html projeto",
     "luno-edit": "editor texto codigo código notas programação programacao python c html css javascript json bash markdown",
     "luno-media": "midia mídia fotos imagem imagens musica música audio áudio video vídeo player visualizador",
     "luno-terminal": "terminal console shell bash linha comando",

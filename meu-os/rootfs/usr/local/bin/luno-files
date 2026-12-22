@@ -313,7 +313,12 @@ menu separator { background-color: #4a4079; }
             menu.append(it)
             return it
 
+        alvo_code = (alvos[0] if len(alvos) == 1 and fora_lixo
+                     and (os.path.isdir(alvos[0])
+                          or categoria_arquivo(alvos[0]) == "texto") else None)
         item("Abrir", lambda: [self.abrir(p) for p in alvos], bool(alvos))
+        item("Abrir com Luno Code", lambda: self.lancar_app("luno-code", [alvo_code]),
+             bool(alvo_code))
         menu.append(Gtk.SeparatorMenuItem())
         item("Extrair aqui", lambda: self.extrair_arquivos(compactados),
              bool(compactados) and fora_lixo)

@@ -31,7 +31,7 @@ Formato sugerido do commit: `Etapa N: <resumo>` ou `Fix: <resumo>`.
 
 - `build.sh` gera `lunoos.iso` (squashfs `zstd` de alta taxa).
 - `rootfs/usr/local/bin/`: apps nativos (`meu-shell`, `luno-ponteiro`, `luno-files`,
-  `luno-terminal`, `luno-settings`, `luno-tasks`, `luno-edit`, `luno-media`). Scripts
+  `luno-terminal`, `luno-settings`, `luno-tasks`, `luno-edit`, `luno-media`, `luno-code`). Scripts
   precisam ser executáveis (`chmod +x` / bit `100755` no git).
 - `rootfs/usr/local/lib/lunoos/luno_comum.py`: CSS GTK 3 + helpers compartilhados.
 - `rootfs/etc/skel/.config/openbox/rc.xml`: atalhos (`Super+Enter`, `Super+E`,
