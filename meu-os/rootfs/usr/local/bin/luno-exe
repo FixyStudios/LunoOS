@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Executa arquivos .exe/.msi no LunoOS via Wine com janela de preparo."""
-import os, shutil, subprocess, sys, tempfile, threading
+import os, shutil, subprocess, sys, tempfile, threading, urllib.parse
 
 sys.path.insert(0, "/usr/local/lib/lunoos")
 from luno_comum import *
@@ -372,6 +372,9 @@ def main(argv=None):
         print("Uso: luno-exe <arquivo.exe|arquivo.msi>", file=sys.stderr)
         return 2
     arquivo = os.path.abspath(os.path.expanduser(args[0]))
+    if arquivo.startswith("file://"):
+        arquivo = urllib.parse.unquote(arquivo[7:])
+        arquivo = os.path.abspath(os.path.expanduser(arquivo))
     if not extensao_suportada(arquivo):
         return _falhar(
             "Formato não suportado",

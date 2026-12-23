@@ -560,7 +560,8 @@ SCRIPT_BLOQUEIO_MODELO = r"""
         try { return Promise.resolve(new Response("", {status: 204})); }
         catch (e) { return Promise.reject(new TypeError("Bloqueado pelo Luno Browser")); }
       }
-      return fetchOriginal.apply(this, arguments);
+      try { return fetchOriginal.apply(this, arguments); }
+      catch (e) { return Promise.reject(e); }
     };
   }
   if (window.XMLHttpRequest) {
@@ -570,14 +571,17 @@ SCRIPT_BLOQUEIO_MODELO = r"""
       if (ativo && urlBloqueada(url)) {
         this.__lunoBloqueado = true;
         contarRede();
-        return xhrOpen.apply(this, ["GET", "about:blank", true]);
+        try { return xhrOpen.apply(this, ["GET", "about:blank", true]); }
+        catch (e) { return xhrOpen.apply(this, arguments); }
       }
       this.__lunoBloqueado = false;
-      return xhrOpen.apply(this, arguments);
+      try { return xhrOpen.apply(this, arguments); }
+      catch (e) {}
     };
     XMLHttpRequest.prototype.send = function () {
       if (this.__lunoBloqueado) { return; }
-      return xhrSend.apply(this, arguments);
+      try { return xhrSend.apply(this, arguments); }
+      catch (e) {}
     };
   }
   if (navigator.sendBeacon) {
@@ -587,15 +591,6 @@ SCRIPT_BLOQUEIO_MODELO = r"""
       return beaconOriginal(url, dados);
     };
   }
-  var setAttrOriginal = Element.prototype.setAttribute;
-  Element.prototype.setAttribute = function (nome, valor) {
-    var n = String(nome || "").toLowerCase();
-    if (ativo && (n === "src" || n === "href") && valor && urlBloqueada(valor)) {
-      marcar(this);
-      return;
-    }
-    return setAttrOriginal.apply(this, arguments);
-  };
   function escanear() {
     if (!ativo) { return; }
     var i, j;
