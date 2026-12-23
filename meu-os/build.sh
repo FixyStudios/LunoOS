@@ -92,7 +92,11 @@ msg "4/6 Aplicando a personalização"
 cp -r --preserve=mode "$DIR/rootfs/." "$ROOT/"
 mkdir -p "$ROOT/etc/xdg"
 cp "$DIR/rootfs/etc/skel/.config/mimeapps.list" "$ROOT/etc/xdg/mimeapps.list"
-chmod 755 "$ROOT/usr/local/bin/meu-shell" "$ROOT/usr/local/bin/luno-ponteiro" "$ROOT"/usr/local/bin/luno-{files,terminal,settings,tasks,edit,media,code,browser,exe} "$ROOT/etc/skel/.config/openbox/autostart" "$ROOT/usr/local/sbin/luno-otimizar-memoria"
+# earlyoom (guarda memória em PCs de 1 GB–2 GB)
+mkdir -p "$ROOT/etc"
+cp --remove-destination "$DIR/rootfs/etc/earlyoom.conf" "$ROOT/etc/earlyoom.conf"
+chmod 644 "$ROOT/etc/earlyoom.conf"
+chmod 755 "$ROOT/usr/local/bin/meu-shell" "$ROOT/usr/local/bin/luno-ponteiro" "$ROOT"/usr/local/bin/luno-{files,terminal,settings,tasks,edit,media,code,browser,exe} "$ROOT/etc/skel/.config/openbox/autostart" "$ROOT/usr/local/sbin/luno-otimizar-memoria" "$ROOT/usr/local/sbin/luno-otimizar-sessao" "$ROOT/usr/local/sbin/luno-lowram-guard"
 chmod 440 "$ROOT/etc/sudoers.d/meu-os"
 sed -i "s/@USUARIO@/$USUARIO/g" \
     "$ROOT/etc/systemd/system/getty@tty1.service.d/autologin.conf" \
@@ -130,6 +134,16 @@ no_chroot systemctl mask NetworkManager-wait-online.service
 no_chroot systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
 no_chroot systemctl set-default multi-user.target
 no_chroot update-initramfs -u
+
+# Serviço de guarda de memória (earlyoom) em PCs de 1 GB–2 GB.
+no_chroot systemctl enable earlyoom.service
+
+# Mascara daemons desnecessários em desktop leve (sem quebrar rede/som/pendrive).
+no_chroot systemctl mask ModemManager.service 2>/dev/null || true
+no_chroot systemctl mask cups-browsed.service 2>/dev/null || true
+no_chroot systemctl mask man-db.timer 2>/dev/null || true
+no_chroot systemctl mask e2scrub_all.timer 2>/dev/null || true
+no_chroot systemctl mask e2scrub_all.service 2>/dev/null || true
 
 msg "5/6 Limpando e compactando"
 no_chroot apt-get clean

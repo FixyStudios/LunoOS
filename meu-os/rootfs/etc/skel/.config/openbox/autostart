@@ -36,6 +36,15 @@ elif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then
     polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
 fi
 
+# Otimiza a sessão conforme a RAM (modo lite em <= 2048 MB) antes do compositor.
+if [ -x /usr/local/sbin/luno-otimizar-sessao ]; then
+    /usr/local/sbin/luno-otimizar-sessao >/dev/null 2>&1 &
+fi
+# Guarda memória extra em RAM muito baixa (<= 1536 MB).
+if [ -x /usr/local/sbin/luno-lowram-guard ]; then
+    /usr/local/sbin/luno-lowram-guard >/dev/null 2>&1 &
+fi
+
 # Compositor (só sobe se as animações estiverem ligadas)
 python3 /usr/local/lib/lunoos/luno_efeitos.py &
 

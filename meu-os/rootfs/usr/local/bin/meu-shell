@@ -17,29 +17,31 @@ sys.path.insert(0, "/usr/local/lib/lunoos")
 from luno_comum import estilo, revelador
 
 CSS = b"""
-window { background-color: #1b1730; color: #edeaf6; font-family: Cantarell; }
-#hora { font-size: 112px; font-weight: 800; color: #f2b134; letter-spacing: -2px; }
-#data { font-size: 22px; color: #b9b2d6; }
+window { background-color: #1e1e24; color: #eceff4; font-family: Inter, Cantarell, sans-serif; }
+#hora { font-size: 112px; font-weight: 800; color: #eceff4; letter-spacing: -2px; }
+#data { font-size: 22px; color: #a0a0b0; }
 #dock {
-    background-color: rgba(42, 36, 71, 0.90); padding: 10px 16px; border-radius: 24px;
-    border: 1px solid #4a4079;
+    background-color: rgba(37, 45, 62, 0.72);
+    padding: 10px 18px; border-radius: 26px;
+    border: 1px solid rgba(255,255,255,0.08);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35);
 }
 #dock button {
-    background: #3a3261; color: #edeaf6; border: 2px solid transparent;
-    border-radius: 14px; padding: 8px; min-width: 52px; min-height: 52px;
-    box-shadow: none; text-shadow: none; transition: all 180ms ease;
+    background: #2d2d37; color: #eceff4; border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px; padding: 10px 14px; box-shadow: none; text-shadow: none;
+    transition: all 160ms ease;
 }
-#dock button:hover { background: #4a4079; border-color: #6a5a99; }
-#dock button:focus { border-color: #f2b134; }
-#dock button.ativo { border-color: #f2b134; background: #463a77; }
-#dock button.confirmar { background: #f2b134; color: #1b1730; }
-#dock button.sistema { background: #332b55; }
-#dock button.sistema:hover { background: #4a4079; }
+#dock button:hover { background: #35a854; color: #0b1f14; border-color: #35a854; }
+#dock button:focus { border-color: #35a854; }
+#dock button.ativo { border-color: #35a854; background: #35a854; color: #0b1f14; }
+#dock button.confirmar { background: #35a854; color: #0b1f14; border-color: #35a854; }
+#dock button.sistema { background: #252d3e; }
+#dock button.sistema:hover { background: #35a854; color: #0b1f14; }
 #badge {
-    background: #241f3d; color: #b9b2d6; border: 1px solid #4a4079;
+    background: #2d2d37; color: #eceff4; border: 1px solid rgba(255,255,255,0.08);
     border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600;
 }
-#indicador { color: #f2b134; font-size: 10px; margin-top: -4px; }
+#indicador { color: #35a854; font-size: 10px; margin-top: -4px; }
 """
 
 DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",

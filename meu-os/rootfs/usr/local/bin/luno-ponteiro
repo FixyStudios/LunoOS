@@ -55,19 +55,23 @@ def _norm(texto):
         .decode("ascii").lower()
 
 CSS = b"""
-.luno { background-color: #2a2447; color: #edeaf6; font-family: Cantarell;
-        border: 1px solid #4a4079; border-radius: 12px; }
-.luno button { background: #3a3261; color: #edeaf6; border: 2px solid transparent;
-        border-radius: 10px; padding: 10px 16px; min-height: 42px;
+.luno { background-color: #2d2d37; color: #eceff4; font-family: Inter, Cantarell, sans-serif;
+        border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; }
+.luno button { background: #2d2d37; color: #eceff4; border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 8px; padding: 10px 16px; min-height: 40px;
         box-shadow: none; text-shadow: none; font-size: 13px; font-weight: 600;
-        transition: all 180ms ease; }
-.luno button:hover { background: #4a4079; }
-.luno button:focus { border-color: #f2b134; }
-.luno button:checked, .luno button.confirmar { background: #f2b134; color: #1b1730; }
-.luno .titulo { font-size: 21px; font-weight: 800; color: #f2b134; }
-.luno .subtitulo { font-size: 13px; color: #b9b2d6; margin-bottom: 8px; }
-.luno entry { font-size: 13px; }
-.luno scale slider { min-width: 16px; min-height: 16px; }
+        transition: all 140ms ease; }
+.luno button:hover { background: #35a854; color: #0b1f14; border-color: #35a854; }
+.luno button:focus { border-color: #35a854; }
+.luno button:checked, .luno button.confirmar { background: #35a854; color: #0b1f14; border-color: #35a854; }
+.luno .titulo { font-size: 21px; font-weight: 800; color: #eceff4; }
+.luno .subtitulo { font-size: 13px; color: #a0a0b0; margin-bottom: 8px; }
+.luno entry { font-size: 13px; background-color: #252d3e; border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 8px; color: #eceff4; }
+.luno entry:focus { border-color: #35a854; }
+.luno scale slider { min-width: 16px; min-height: 16px; background: #eceff4; }
+.luno scale scale { background: #35a854; }
+.luno scale trough { background: #252d3e; }
 """
 
 def carregar():
@@ -243,20 +247,38 @@ class Menu(Painel):
         rolagem.add(self.apps)
         self.caixa.pack_start(rolagem, True, True, 0)
 
-        secao(self.caixa, "Sistema")
-        energia = self.linha()
+        # Rodapé de sessão/energia estilo Mint (Bloquear, Reiniciar, Desligar).
+        rodape = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        rodape.set_margin_top(8)
         self.confirmaveis = []
-        for texto, comando in (("Reiniciar", "reboot"), ("Desligar", "poweroff")):
-            b = botao_ponteiro(energia, texto,
-                               lambda w, c=comando: self.confirmar(w, c))
+        for texto, comando, confirmar_segundo in (
+                ("Bloquear", "loginctl lock-session", False),
+                ("Reiniciar", "reboot", True),
+                ("Desligar", "poweroff", True)):
+            b = botao_ponteiro(rodape, texto,
+                               lambda w, c=comando, conf=confirmar_segundo:
+                               self.confirmar(w, c, conf))
             self.confirmaveis.append((b, texto))
+        self.caixa.pack_end(rodape, False, False, 0)
 
-    def confirmar(self, b, comando):
+        # Seção de aplicativos rápidos (System/Utilidades) acima do rodapé.
+        secao(self.caixa, "Utilidades")
+        utils = self.linha()
+        for nome, cmd in (("Luno Files", ["luno-files"]),
+                         ("Luno Terminal", ["luno-terminal"]),
+                         ("Luno Settings", ["luno-settings"]),
+                         ("Luno Tasks", ["luno-tasks"])):
+            botao_ponteiro(utils, nome, lambda _, c=cmd: (self.hide(), abrir(*c)))
+
+    def confirmar(self, b, comando, segundos=True):
         if b.get_style_context().has_class("confirmar"):
             abrir("systemctl", comando)
             return
-        b.set_label(f"Confirmar: {b.get_label().lower()}")
-        b.get_style_context().add_class("confirmar")
+        if segundos:
+            b.set_label(f"Confirmar: {b.get_label().lower()}")
+            b.get_style_context().add_class("confirmar")
+        else:
+            abrir(comando)
 
     def _buscar_enter(self, e):
         termo = e.get_text().strip()

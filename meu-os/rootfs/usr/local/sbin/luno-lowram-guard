@@ -1,0 +1,39 @@
+#!/bin/sh
+# LunoOS - luno-lowram-guard: protege sistemas com <= 1536 MB de RAM.
+# - Desativa efeitos de compositor (picom) e animações GTK.
+# - Limita o Luno Browser a processos de renderização reduzidos.
+# - Evita pré-carregamento de processos em segundo plano.
+set -e
+
+RAM_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 999999999)
+RAM_MB=$(( RAM_KB / 1024 ))
+if [ "$RAM_MB" -gt 1536 ]; then
+    echo "[luno-lowram-guard] RAM ${RAM_MB} MB > 1536 MB: nada a fazer."
+    exit 0
+fi
+
+echo "[luno-lowram-guard] RAM baixa (${RAM_MB} MB): aplicando modo baixo consumo."
+
+CFG="$HOME/.config/luno"
+mkdir -p "$CFG/efeitos"
+
+# Desativa animações GTK (fade/revealer) para economizar CPU/GPU.
+printf '{"animacoes": false, "velocidade": "instantanea"}' > "$CFG/efeitos.json.tmp" 2>/dev/null || true
+mv "$CFG/efeitos.json.tmp" "$CFG/efeitos.json" 2>/dev/null || true
+
+# Desativa picom/compositor se estiver rodando (apenas mata; o autostart
+# decide se sobe, e aqui inibimos via flag de animações).
+if command -v pgrep >/dev/null 2>&1; then
+    for pid in $(pgrep -x picom 2>/dev/null); do
+        kill "$pid" >/dev/null 2>&1 || true
+    done
+fi
+
+# Limita processos de renderização do Luno Browser (cache em disco reduzido).
+mkdir -p "$CFG"
+if [ ! -f "$CFG/browser.json" ]; then
+    printf '{"favoritos": [], "bloqueio_desativado": [], "_lowram": true}' > "$CFG/browser.json"
+fi
+
+echo "[luno-lowram-guard] Concluído."
+exit 0

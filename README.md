@@ -4,7 +4,7 @@
 
 **Distribuição Linux customizada, leve e moderna — feita para leigos e para desenvolvedores.**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.14.2--alpha-orange)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.15.0--alpha-orange)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
 ![Arquitetura](https://img.shields.io/badge/arquitetura-x86__64-lightgrey)
 ![Stack](https://img.shields.io/badge/stack-Python%203%20%2B%20GTK%203%20%2B%20Openbox-5a4a7f)
@@ -179,10 +179,11 @@ sudo dd if=lunoos.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 ## 🗺️ Histórico de Versões / Changelog
 
-> Versão atual: **v0.14.2-alpha**
+> Versão atual: **v0.15.0-alpha**
 
 | Versão | Data | O que entrou |
 |--------|------|-------------|
+| **v0.15.0-alpha** | 2026-12-23 | Etapa 11 — Redesign visual estilo Linux Mint e otimização extrema de RAM: `luno_comum.py` refatorado com Design System Mint-Y Dark (paleta #1e1e24/#252d3e/#2d2d37, destaque esmeralda #35a854, tipografia Inter, hierarquia visual, componentes com border-radius: 8px e transições suaves); tema Openbox LunoOS-Dark com bordas 1px, botões minimalistas e menu/OSD polidos; `picom.conf` com sombras suaves (shadow-radius 14, opacity 0.35) e modo lite automático via `luno-otimizar-sessao` e `luno-lowram-guard` (<= 2048 MB desativa animações/blur, <= 1536 MB limita navegador); `meu-shell` e `luno-ponteiro` com ícones Papirus-Dark, dock com sombra/profundidade e Menu Iniciar com rodapé de sessão (Bloquear/Reiniciar/Desligar); `luno-files` CSS de menu atualizado; otimização de RAM: `sysctl` com swappiness=150/vfs_cache_pressure=50/page-cluster=0/dirty ratios, `earlyoom` habilitado e configurado em `/etc/earlyoom.conf`, `zram` zstd 50% pri=100, `grub.cfg` com opção "Modo Turbo (toram)", serviços desnecessários mascarados (ModemManager, cups-browsed, man-db, e2scrub). Arquivos afetados: `luno_comum.py`, `themerc`, `rc.xml`, `picom.conf`, `meu-shell`, `luno-ponteiro`, `luno-files`, `build.sh`, `packages.list`, `grub.cfg`, `99-luno-performance.conf`, `earlyoom.conf`, `luno-otimizar-sessao`, `luno-lowram-guard`, `autostart`, `aparencia.json`. |
 | **v0.14.2-alpha** | 2026-12-23 | Fix: navegador não crasha mais em alguns sites (remoção do override invasivo de `Element.prototype.setAttribute` e `try/catch` defensivo em `fetch`/`XMLHttpRequest` do bloqueador de anúncios — `luno-browser`); `luno-files` agora abre arquivos de jogo/programa (`.jar` via `java -jar`, `.sh`/`.bash` via `bash`, `.bat`/`.com` via Wine/`luno-exe`); `luno-exe` aceita URIs `file://` passadas por `.desktop`. Arquivos afetados: `luno-browser`, `luno-files`, `luno-exe`. |
 | **v0.14.1-alpha** | 2026-12-23 | Fix: execução de `.exe`/`.msi` deixando de travar no download de Wine Mono/Gecko — `luno-exe` força `WINEDLLOVERRIDES="mscoree,mshtml="`, `WINEDEBUG=-all`, `WINEPREFIX=~/.wine` e `WINEARCH=win64` (fallback automático em prefixo existente), captura o stderr/log do Wine e abre janela GTK com o motivo exato e botão "Copiar log" quando o código de saída não é zero; `luno-files` lança `.exe`/`.AppImage`/editores com `cwd` = pasta do arquivo, `start_new_session=True` e `APPIMAGE_EXTRACT_AND_RUN=1` para AppImages em modo Live (OverlayFS/SquashFS, sem FUSE); sessão Openbox exporta `DISPLAY`/`XAUTHORITY`/`PATH`, inicializa D-Bus (`dbus-update-activation-environment --systemd --all` ou `dbus-launch`) e sobe agente Polkit (`lxpolkit`/`polkit-gnome`); `packages.list` inclui `fonts-wine`, `cabextract`, `dbus-x11` e `lxpolkit`, e `build.sh` mantém `dpkg --add-architecture i386` antes do `apt-get update`. |
 | **v0.14.0-alpha** | 2026-12-22 | Feature: suporte nativo a arquivos Windows (`.exe`/`.msi` via Wine) e Linux (`.AppImage`) no Luno Files — `luno-exe` (GTK 3 com tema escuro, janela "Preparando ambiente Windows (Wine) pela primeira vez..." + `wineboot --init` quando `~/.wine` não existe, execução com `wine`/`msiexec /i` e registro MIME `application/x-ms-dos-executable`/`application/x-msi` em `luno-exe.desktop` e `mimeapps.list`); duplo clique no Luno Files chama `luno-exe` para `.exe`/`.msi` e aplica `chmod +x` automático ao executar `.AppImage`; `dpkg --add-architecture i386` no `build.sh` (antes do `apt-get update` do chroot), pacotes `wine`, `wine32:i386`, `wine64`, `libfuse2t64`, `libsdl2-2.0-0` e `mesa-utils` no `packages.list`, e `chmod 755` para `luno-exe`. |

@@ -1,91 +1,92 @@
-# LunoOS-Dark — tema Openbox escuro com a paleta roxo/dourado do LunoOS.
-# Barras de título: ativa #1b1730, inativa #2a2447.
+# LunoOS-Dark — tema Openbox escuro moderno (estética Mint-Y Dark / Modern Flat).
+# Fundo base #1e1e24, superfícies #252d3e / #2d2d37, borda sutil e destaque
+# verde esmeralda #35a854. Bordas de 1 px, botões minimalistas sem pixelado.
 
-# Barras de título
+# Barras de título (ativas #1e1e24, inativas #252d3e)
 window.active.title.bg: flat solid
-window.active.title.bg.color: #1b1730
+window.active.title.bg.color: #1e1e24
 window.inactive.title.bg: flat solid
-window.inactive.title.bg.color: #2a2447
+window.inactive.title.bg.color: #252d3e
 
-window.active.title.separator.color: #4a4079
-window.inactive.title.separator.color: #3a3261
+window.active.title.separator.color: rgba(255,255,255,0.08)
+window.inactive.title.separator.color: #2d2d37
 
 window.active.label.bg: parentrelative
-window.active.label.text.color: #edeaf6
+window.active.label.text.color: #eceff4
 window.inactive.label.bg: parentrelative
-window.inactive.label.text.color: #b9b2d6
+window.inactive.label.text.color: #a0a0b0
 window.label.text.justify: center
 
-# Bordas e cliente
-window.active.border.color: #4a4079
-window.inactive.border.color: #2a2447
-window.active.client.color: #1b1730
-window.inactive.client.color: #2a2447
+# Bordas e cliente (1 px, sutis)
+window.active.border.color: #2d2d37
+window.inactive.border.color: #252d3e
+window.active.client.color: #1e1e24
+window.inactive.client.color: #252d3e
 
 # Alças
 window.*.handle.bg: flat solid
-window.*.handle.bg.color: #2a2447
+window.*.handle.bg.color: #2d2d37
 window.*.grip.bg: flat solid
-window.*.grip.bg.color: #2a2447
+window.*.grip.bg.color: #2d2d37
 
-# Botões da barra de título
+# Botões da barra de título (minimalistas, sombra neutra, hover com destaque)
 window.*.button.*.bg: flat solid
-window.active.button.*.bg.color: #2a2447
-window.inactive.button.*.bg.color: #241f3d
-window.active.button.*.image.color: #edeaf6
-window.inactive.button.*.image.color: #b9b2d6
-window.active.button.disabled.image.color: #6c6490
-window.inactive.button.disabled.image.color: #6c6490
+window.active.button.*.bg.color: #1e1e24
+window.inactive.button.*.bg.color: #252d3e
+window.active.button.*.image.color: #eceff4
+window.inactive.button.*.image.color: #a0a0b0
+window.active.button.disabled.image.color: #6f7385
+window.inactive.button.disabled.image.color: #6f7385
 
-window.active.button.hover.bg.color: #3a3261
-window.active.button.hover.image.color: #f2b134
-window.active.button.hover.bg.border.color: #4a4079
+window.active.button.hover.bg.color: #2d2d37
+window.active.button.hover.image.color: #35a854
+window.active.button.hover.bg.border.color: rgba(255,255,255,0.08)
 window.active.button.pressed.bg: flat solid
-window.active.button.pressed.bg.color: #f2b134
-window.active.button.pressed.image.color: #1b1730
-window.active.button.pressed.bg.border.color: #f2b134
+window.active.button.pressed.bg.color: #35a854
+window.active.button.pressed.image.color: #0b1f14
+window.active.button.pressed.bg.border.color: #35a854
 
-window.inactive.button.hover.bg.color: #3a3261
-window.inactive.button.hover.image.color: #edeaf6
+window.inactive.button.hover.bg.color: #2d2d37
+window.inactive.button.hover.image.color: #eceff4
 window.inactive.button.pressed.bg: flat solid
-window.inactive.button.pressed.bg.color: #4a4079
-window.inactive.button.pressed.image.color: #edeaf6
+window.inactive.button.pressed.bg.color: #2d2d37
+window.inactive.button.pressed.image.color: #eceff4
 
-# Menus
+# Menus (fundo #2d2d37, hover com destaque esmeralda)
 menu.items.bg: flat solid
-menu.items.bg.color: #241f3d
-menu.items.text.color: #edeaf6
-menu.items.disabled.text.color: #6c6490
+menu.items.bg.color: #2d2d37
+menu.items.text.color: #eceff4
+menu.items.disabled.text.color: #6f7385
 menu.items.active.bg: flat solid
-menu.items.active.bg.color: #f2b134
-menu.items.active.text.color: #1b1730
+menu.items.active.bg.color: #35a854
+menu.items.active.text.color: #0b1f14
 menu.title.bg: flat solid
-menu.title.bg.color: #2a2447
-menu.title.text.color: #f2b134
-menu.border.color: #4a4079
+menu.title.bg.color: #252d3e
+menu.title.text.color: #eceff4
+menu.border.color: rgba(255,255,255,0.08)
 menu.border.width: 1
-menu.separator.color: #4a4079
+menu.separator.color: rgba(255,255,255,0.08)
 menu.separator.width: 1
 menu.overlap: 0
 
 # OSD (popups da dock/menus)
 osd.bg: flat solid
-osd.bg.color: #241f3d
-osd.border.color: #4a4079
+osd.bg.color: #2d2d37
+osd.border.color: rgba(255,255,255,0.08)
 osd.border.width: 1
 osd.active.label.bg: parentrelative
-osd.active.label.text.color: #edeaf6
+osd.active.label.text.color: #eceff4
 osd.inactive.label.bg: parentrelative
-osd.inactive.label.text.color: #b9b2d6
+osd.inactive.label.text.color: #a0a0b0
 osd.hilight.bg: flat solid
-osd.hilight.bg.color: #f2b134
+osd.hilight.bg.color: #35a854
 osd.unhilight.bg: flat solid
-osd.unhilight.bg.color: #4a4079
+osd.unhilight.bg.color: #2d2d37
 
-# Métricas
+# Métricas (borda fina, padding respiro, alças 3 px)
 border.width: 1
-padding.width: 3
-padding.height: 3
+padding.width: 4
+padding.height: 4
 window.handle.width: 3
 window.client.padding.width: 0
 window.client.padding.height: 0

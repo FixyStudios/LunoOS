@@ -232,12 +232,14 @@ class Arquivos(Gtk.Window):
         v.pack_start(self.status, False, False, 0)
         css = Gtk.CssProvider()
         css.load_from_data(b"""
-.luno-status { color: #b9b2d6; font-size: 12px; }
-menu { background-color: #2a2447; border: 1px solid #4a4079; padding: 4px; }
-menu menuitem { color: #edeaf6; padding: 6px 16px; border-radius: 6px; background: transparent; }
-menu menuitem:hover { background-color: #4a4079; color: #f2b134; }
-menu menuitem:insensitive { color: #7d759e; }
-menu separator { background-color: #4a4079; }
+.luno-status { color: #a0a0b0; font-size: 12px; }
+menu { background-color: #2d2d37; border: 1px solid rgba(255,255,255,0.08); padding: 4px;
+       border-radius: 10px; }
+menu menuitem { color: #eceff4; padding: 6px 16px; border-radius: 8px;
+       background: transparent; }
+menu menuitem:hover { background-color: #35a854; color: #0b1f14; }
+menu menuitem:insensitive { color: #6f7385; }
+menu separator { background-color: rgba(255,255,255,0.08); }
 """)
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)

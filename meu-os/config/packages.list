@@ -71,11 +71,10 @@ python3-gi-cairo
 libx11-6
 libxcursor1
 
-# Aplicativos LunoOS (Files, Terminal, Settings, ícones e papel de parede)
-gir1.2-vte-2.91
-libvte-2.91-0
-python3-psutil
-pulseaudio-utils
+# Ícones e fontes (estética Mint moderna, sem ícones serrilhados/fallback misturado)
+papirus-icon-theme
+fonts-inter
+fonts-noto-core
 adwaita-icon-theme
 hicolor-icon-theme
 librsvg2-common
@@ -98,9 +97,16 @@ webp-pixbuf-loader
 git
 build-essential
 
+# Aplicativos LunoOS (Files, Terminal, Settings, VTE, psutil, áudio)
+gir1.2-vte-2.91
+libvte-2.91-0
+python3-psutil
+pulseaudio-utils
+
 # Efeitos visuais e desempenho
 picom
 zram-tools
+earlyoom
 
 # Compatibilidade Windows (.exe/.msi via Wine) e AppImage (Linux)
 wine

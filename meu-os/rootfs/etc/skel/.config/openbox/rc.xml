@@ -11,6 +11,13 @@
   <theme>
     <name>LunoOS-Dark</name>
     <titleLayout>NLIMC</titleLayout>
+    <font>
+      <name>Inter</name>
+      <size>11</size>
+      <weight>normal</weight>
+      <slant>normal</slant>
+      <pixelsize>11</pixelsize>
+    </font>
   </theme>
   <desktops>
     <number>1</number>
