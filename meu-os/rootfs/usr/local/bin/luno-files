@@ -12,6 +12,7 @@ EXT_IMAGENS = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".bmp", ".ico",
 EXT_AUDIO = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".opus", ".aac"}
 EXT_VIDEO = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"}
 EXT_WINDOWS = {".exe", ".msi", ".bat", ".com"}
+EXT_DEB = {".deb"}
 EXT_APPIMAGE = {".appimage"}
 EXT_JAVA = {".jar"}
 EXT_SCRIPT = {".sh", ".bash"}
@@ -47,6 +48,8 @@ def categoria_arquivo(p):
         return "compactado"
     if ext in EXT_WINDOWS:
         return "windows"
+    if ext in EXT_DEB:
+        return "deb"
     if ext in EXT_JAVA:
         return "java"
     if ext in EXT_SCRIPT:
@@ -511,6 +514,8 @@ menu separator { background-color: rgba(255,255,255,0.08); }
             return True
         if cat == "windows":
             return self.lancar_app("luno-exe", [p])
+        if cat == "deb":
+            return self.instalar_deb(p)
         if cat == "java":
             return self.lancar_java(p)
         if cat == "script":
@@ -559,6 +564,27 @@ menu separator { background-color: rgba(255,255,255,0.08); }
                         "Verifique se o suporte a FUSE (libfuse2t64) está instalado.")
             return False
         GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, lambda *_: None)
+        return True
+
+    def instalar_deb(self, p):
+        """Instala um pacote .deb via apt (requer privilégios de root/polkit)."""
+        if not os.path.isfile(p):
+            aviso(self, "Pacote .deb não encontrado.")
+            return False
+        pkexec = shutil.which("pkexec") or shutil.which("sudo")
+        if not pkexec:
+            aviso(self, "Não foi encontrado pkexec/sudo para instalar o pacote.")
+            return False
+        try:
+            subprocess.Popen(
+                [pkexec, "apt", "install", "-y", p],
+                start_new_session=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as erro:
+            aviso(self, f"Não foi possível iniciar a instalação do .deb:\n{erro}")
+            return False
+        aviso(self, f"Instalação de {os.path.basename(p)} iniciada.\n"
+                    "Acompanhe o progresso no terminal ou no Luno Tasks.")
         return True
 
     def lancar_java(self, p):

@@ -614,13 +614,6 @@ SCRIPT_BLOQUEIO_MODELO = r"""
     if (!ativo) { total = 0; enviar(); return; }
     escanear();
     enviar();
-    try {
-      var obs = new MutationObserver(function () { escanear(); });
-      obs.observe(document.documentElement || document, {
-        childList: true, subtree: true, attributes: true,
-        attributeFilter: ["src", "href", "class", "id"]
-      });
-    } catch (e) {}
   }
   window.addEventListener("load", function () { escanear(); enviar(); });
   if (document.readyState === "loading") {
