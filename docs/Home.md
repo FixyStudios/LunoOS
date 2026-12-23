@@ -34,9 +34,10 @@ desenvolvedores (consumo baixo, tiling, ferramentas dev nativas).
 
 ## 🧩 Componentes
 
-- **Shell** (`meu-shell`): dock flutuante, relógio, status de rede/som, papel de parede.
+- **Shell** (`meu-shell`): dock flutuante com ícones temáticos (Adwaita/Papirus), relógio, badge compacto de rede/som, papel de parede.
+- **Openbox**: tema escuro `LunoOS-Dark` (barras de título `#1b1730`/`#2a2447`) e margem inferior de 78 px reservada para a dock.
 - **Ponteiro** (`luno-ponteiro`): anel de localização, Hot Corners, Menu Iniciar, Controles Rápidos.
-- **Apps nativos**: Files, Browser, Code, Edit, Media, Terminal, Settings, Tasks (próximo: Store).
+- **Apps nativos**: Files, Browser (bloqueador nativo, anônimo, histórico, zoom/DevTools), Code, Edit, Media, Terminal, Settings, Tasks (próximo: Store).
 - **Lib compartilhada** (`luno_comum.py`): CSS GTK 3 + helpers.
 
 ---

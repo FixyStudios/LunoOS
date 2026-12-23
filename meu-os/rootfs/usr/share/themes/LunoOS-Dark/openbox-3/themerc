@@ -1,0 +1,92 @@
+# LunoOS-Dark — tema Openbox escuro com a paleta roxo/dourado do LunoOS.
+# Barras de título: ativa #1b1730, inativa #2a2447.
+
+# Barras de título
+window.active.title.bg: flat solid
+window.active.title.bg.color: #1b1730
+window.inactive.title.bg: flat solid
+window.inactive.title.bg.color: #2a2447
+
+window.active.title.separator.color: #4a4079
+window.inactive.title.separator.color: #3a3261
+
+window.active.label.bg: parentrelative
+window.active.label.text.color: #edeaf6
+window.inactive.label.bg: parentrelative
+window.inactive.label.text.color: #b9b2d6
+window.label.text.justify: center
+
+# Bordas e cliente
+window.active.border.color: #4a4079
+window.inactive.border.color: #2a2447
+window.active.client.color: #1b1730
+window.inactive.client.color: #2a2447
+
+# Alças
+window.*.handle.bg: flat solid
+window.*.handle.bg.color: #2a2447
+window.*.grip.bg: flat solid
+window.*.grip.bg.color: #2a2447
+
+# Botões da barra de título
+window.*.button.*.bg: flat solid
+window.active.button.*.bg.color: #2a2447
+window.inactive.button.*.bg.color: #241f3d
+window.active.button.*.image.color: #edeaf6
+window.inactive.button.*.image.color: #b9b2d6
+window.active.button.disabled.image.color: #6c6490
+window.inactive.button.disabled.image.color: #6c6490
+
+window.active.button.hover.bg.color: #3a3261
+window.active.button.hover.image.color: #f2b134
+window.active.button.hover.bg.border.color: #4a4079
+window.active.button.pressed.bg: flat solid
+window.active.button.pressed.bg.color: #f2b134
+window.active.button.pressed.image.color: #1b1730
+window.active.button.pressed.bg.border.color: #f2b134
+
+window.inactive.button.hover.bg.color: #3a3261
+window.inactive.button.hover.image.color: #edeaf6
+window.inactive.button.pressed.bg: flat solid
+window.inactive.button.pressed.bg.color: #4a4079
+window.inactive.button.pressed.image.color: #edeaf6
+
+# Menus
+menu.items.bg: flat solid
+menu.items.bg.color: #241f3d
+menu.items.text.color: #edeaf6
+menu.items.disabled.text.color: #6c6490
+menu.items.active.bg: flat solid
+menu.items.active.bg.color: #f2b134
+menu.items.active.text.color: #1b1730
+menu.title.bg: flat solid
+menu.title.bg.color: #2a2447
+menu.title.text.color: #f2b134
+menu.border.color: #4a4079
+menu.border.width: 1
+menu.separator.color: #4a4079
+menu.separator.width: 1
+menu.overlap: 0
+
+# OSD (popups da dock/menus)
+osd.bg: flat solid
+osd.bg.color: #241f3d
+osd.border.color: #4a4079
+osd.border.width: 1
+osd.active.label.bg: parentrelative
+osd.active.label.text.color: #edeaf6
+osd.inactive.label.bg: parentrelative
+osd.inactive.label.text.color: #b9b2d6
+osd.hilight.bg: flat solid
+osd.hilight.bg.color: #f2b134
+osd.unhilight.bg: flat solid
+osd.unhilight.bg.color: #4a4079
+
+# Métricas
+border.width: 1
+padding.width: 3
+padding.height: 3
+window.handle.width: 3
+window.client.padding.width: 0
+window.client.padding.height: 0
+*.justify: center

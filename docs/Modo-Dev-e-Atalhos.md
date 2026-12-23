@@ -17,6 +17,9 @@ Guia para quem quer entender, desenvolver ou contribuir com o **LunoOS**.
 - `Super+E` → `luno-files`
 - `Ctrl+Shift+Esc` → `luno-tasks`
 - `Alt+F4` fechar janela, `Alt+Tab` alternar.
+- Tema escuro `LunoOS-Dark` (`rootfs/usr/share/themes/LunoOS-Dark/openbox-3/themerc`,
+  barras de título `#1b1730` ativa / `#2a2447` inativa) e
+  `<margins><bottom>78</bottom></margins>` para reservar o espaço da dock.
 
 ### Ponteiro (`luno-ponteiro`)
 - `Ctrl` toque curto → anel de localização.
@@ -42,8 +45,16 @@ Guia para quem quer entender, desenvolver ou contribuir com o **LunoOS**.
   `Ctrl+Tab`), barra unificada de endereço/busca (DuckDuckGo), barra de progresso fina,
   favoritos em `~/.config/luno/browser.json` (gravação atômica), downloads em `~/Downloads`
   (`WebContext::download-started`, nomes únicos e barra inferior com abrir arquivo/pasta no
-  Luno Files) e abertura por argumentos CLI (`%U`). Atalhos: `Alt+←/→`, `Ctrl+R`/`F5`,
-  `Esc`, `Ctrl+L`.
+  Luno Files) e abertura por argumentos CLI (`%U`). Bloqueador nativo de anúncios/rastreadores
+  com `WebKit2.UserContentFilter` (regras de rede + `css-display-none`) e script de contagem
+  via `UserContentManager`, escudo com contador por página e ativação/desativação por site
+  persistida em `browser.json` (`bloqueio_desativado`). Janela anônima (`Ctrl+Shift+N` ou
+  `--anonimo`/`-n`) com `WebContext.new_ephemeral()`, sem histórico/cookies/cache em disco;
+  histórico pesquisável (`Ctrl+H`) gravado atomicamente em
+  `~/.config/luno/browser_history.json`; zoom (`Ctrl++`/`Ctrl+-`/`Ctrl+0`); DevTools
+  (`F12`/`Ctrl+Shift+I`, `WebInspector`); aceleração por hardware (`HardwareAccelerationPolicy`)
+  e mídia/HTML5 vídeo habilitados nas `WebKit2.Settings`. Atalhos: `Alt+←/→`, `Ctrl+R`/`F5`,
+  `Esc`, `Ctrl+L`, `⋮` (menu com anônima, histórico, DevTools, zoom e bloqueador do site).
 - **Modo Dev:** o shell/ponteiro leem `~/.config/luno/*.json` (aparencia, ponteiro);
   alterações são aplicadas na hora pelo `luno-ponteiro` (watch de mtime). O `luno-settings`
   também tem a aba **Modo Dev** com atalhos rápidos para Luno Code/Edit/Terminal/Files/Tasks.
@@ -57,10 +68,11 @@ meu-os/
 │   ├── packages.list              # dependências Debian
 │   └── grub.cfg
 ├── rootfs/
-│   ├── etc/skel/.config/openbox/  # rc.xml (atalhos), autostart
-│   ├── etc/skel/.config/luno/     # aparencia.json, browser.json, ponteiro.json
+│   ├── etc/skel/.config/openbox/  # rc.xml (atalhos, tema LunoOS-Dark, margem da dock), autostart
+│   ├── etc/skel/.config/luno/     # aparencia.json, browser.json (favoritos/bloqueio_desativado), ponteiro.json
 │   ├── usr/local/bin/             # apps nativos (executáveis, inclui luno-browser)
 │   ├── usr/local/lib/lunoos/      # luno_comum.py
+│   ├── usr/share/themes/LunoOS-Dark/openbox-3/themerc  # tema escuro do Openbox
 │   └── usr/share/applications/    # .desktop (descoberta no Menu/Dock)
 └── tools/gerar_cursores.py
 ```
@@ -81,8 +93,9 @@ python3 -m py_compile <script.py>
 ```
 
 Também vale validar o `.desktop`, e para o navegador vale rodar os testes GUI em Xvfb
-(`xvfb-run -a dbus-run-session -- ...`) cobrindo abas, URLs/busca, favoritos, downloads e
-`Gio.AppInfo.launch_default_for_uri("https://example.com")`.
+(`xvfb-run -a dbus-run-session -- ...`) cobrindo abas, URLs/busca, favoritos, downloads,
+bloqueador nativo e por site, histórico pesquisável, janela anônima, zoom, DevTools,
+aceleração/mídia e `Gio.AppInfo.launch_default_for_uri("https://example.com")`.
 
 Sempre confirme:
 - imports completos (ex.: `sys` quando usar `sys.path`),

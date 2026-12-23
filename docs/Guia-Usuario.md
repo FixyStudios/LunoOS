@@ -29,6 +29,8 @@ Em **Ajustes → Aparência & Ponteiro**:
 - Ou abra uma imagem no **Luno Media** e clique em **Definir como Papel de Parede**.
 - Ajuste o **tamanho do cursor** (24/32/48) e a **cor do anel** de localização.
 - Ative/desative os **cantos ativos**.
+- As janelas usam o tema escuro **LunoOS-Dark** (barras de título `#1b1730`/`#2a2447`)
+  e a dock reserva uma margem inferior para não cobrir o conteúdo.
 
 ## 🔊 Som
 
@@ -57,6 +59,10 @@ Em **Ajustes → Tela & Energia**:
   voltar/avançar/recarregar/início, barra de endereço que abre sites direto ou pesquisa no
   DuckDuckGo, estrela `★` para favoritos (barra rápida) e downloads automáticos em
   `~/Downloads` com barra de progresso e botões **Abrir arquivo** / **Abrir pasta**.
+  O **escudo** na barra mostra os bloqueios da página e permite ativar/desativar o
+  bloqueador de anúncios/rastreadores só naquele site; o menu `⋮` traz **Nova janela
+  anônima** (`Ctrl+Shift+N`), **Histórico** pesquisável (`Ctrl+H`, com **Limpar histórico**),
+  **Ferramentas do desenvolvedor** (`F12`/`Ctrl+Shift+I`) e zoom (`Ctrl++`/`Ctrl+-`/`Ctrl+0`).
   Links de outros aplicativos abrem no Luno Browser.
 - **Luno Code**: IDE com explorador, busca global, Git, terminal integrado (`Ctrl+\``),
   execução rápida (`F5`/▶) e paleta de comandos (`Ctrl+Shift+P`).

@@ -20,7 +20,6 @@ CSS = b"""
 window { background-color: #1b1730; color: #edeaf6; font-family: Cantarell; }
 #hora { font-size: 112px; font-weight: 800; color: #f2b134; letter-spacing: -2px; }
 #data { font-size: 22px; color: #b9b2d6; }
-#status { font-size: 14px; color: #b9b2d6; }
 #dock {
     background-color: rgba(42, 36, 71, 0.90); padding: 10px 16px; border-radius: 24px;
     border: 1px solid #4a4079;
@@ -38,7 +37,7 @@ window { background-color: #1b1730; color: #edeaf6; font-family: Cantarell; }
 #dock button.sistema:hover { background: #4a4079; }
 #badge {
     background: #241f3d; color: #b9b2d6; border: 1px solid #4a4079;
-    border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 600;
+    border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600;
 }
 #indicador { color: #f2b134; font-size: 10px; margin-top: -4px; }
 """
@@ -55,6 +54,47 @@ DOCK_APPS = (
     ("Ajustes", "preferences-system", ["luno-settings"]),
     ("Tarefas", "applications-task-manager", ["luno-tasks"]),
 )
+
+# Nomes de ícones por tema (Adwaita/Papirus): usa o primeiro disponível.
+ICONES_FALLBACK = {
+    "system-file-manager": (
+        "system-file-manager", "system-file-manager-symbolic", "folder",
+    ),
+    "applications-internet": (
+        "applications-internet", "web-browser", "web-browser-symbolic",
+    ),
+    "utilities-terminal": (
+        "utilities-terminal", "utilities-terminal-symbolic",
+    ),
+    "preferences-system": (
+        "preferences-system", "preferences-system-symbolic",
+        "emblem-system-symbolic",
+    ),
+    "applications-task-manager": (
+        "applications-task-manager", "utilities-system-monitor",
+        "utilities-system-monitor-symbolic", "view-list-symbolic",
+        "task-due-symbolic",
+    ),
+    "view-grid": ("view-grid", "view-grid-symbolic", "view-app-grid-symbolic"),
+    "network-wireless": ("network-wireless", "network-wireless-symbolic"),
+    "audio-volume-high": ("audio-volume-high", "audio-volume-high-symbolic"),
+    "audio-volume-low": ("audio-volume-low", "audio-volume-low-symbolic"),
+    "audio-volume-muted": ("audio-volume-muted", "audio-volume-muted-symbolic"),
+}
+
+
+def resolver_icone(icone):
+    """Escolhe o melhor nome de ícone disponível no tema atual."""
+    tema = Gtk.IconTheme.get_default()
+    candidatos = ICONES_FALLBACK.get(icone, (icone,))
+    if tema is not None:
+        for nome in candidatos:
+            try:
+                if tema.has_icon(nome):
+                    return nome
+            except Exception:
+                continue
+    return candidatos[-1] if candidatos else icone
 
 
 def saida(*cmd):
@@ -113,11 +153,12 @@ class Shell(Gtk.Window):
 
         self.hora = Gtk.Label(name="hora", xalign=0)
         self.data = Gtk.Label(name="data", xalign=0)
-        self.status = Gtk.Label(name="status", xalign=0, margin_top=24)
-        for rotulo in (self.hora, self.data, self.status):
+        for rotulo in (self.hora, self.data):
             raiz.pack_start(rotulo, False, False, 0)
 
-        self.badge = Gtk.Label(name="badge", xalign=0, margin_top=8)
+        self.badge = Gtk.Label(name="badge", xalign=0, halign=Gtk.Align.START,
+                               margin_top=8)
+        self.badge.set_hexpand(False)
         raiz.pack_start(self.badge, False, False, 0)
 
         dock = Gtk.Box(name="dock", spacing=6, halign=Gtk.Align.CENTER)
@@ -157,9 +198,8 @@ class Shell(Gtk.Window):
         GLib.timeout_add_seconds(1, self.ver_fundo)
         self.ajustar()
         self.atualizar_relogio()
-        self.atualizar_status()
+        self.atualizar_indicadores()
         GLib.timeout_add_seconds(1, self.atualizar_relogio)
-        GLib.timeout_add_seconds(5, self.atualizar_status)
         GLib.timeout_add_seconds(2, self.atualizar_indicadores)
 
     def ver_fundo(self):
@@ -211,7 +251,9 @@ class Shell(Gtk.Window):
         b = Gtk.Button(tooltip_text=nome)
         b.get_style_context().add_class("atalho")
         miolo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        img = Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.DND)
+        nome_icone = resolver_icone(icone)
+        b.icone = nome_icone
+        img = Gtk.Image.new_from_icon_name(nome_icone, Gtk.IconSize.DND)
         miolo.pack_start(img, False, False, 0)
         miolo.pack_start(Gtk.Label(label=nome), False, False, 0)
         b.add(miolo)
@@ -225,7 +267,9 @@ class Shell(Gtk.Window):
         b = Gtk.Button(tooltip_text=dica)
         if sistema:
             b.get_style_context().add_class("sistema")
-        img = Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR)
+        nome_icone = resolver_icone(icone)
+        b.icone = nome_icone
+        img = Gtk.Image.new_from_icon_name(nome_icone, Gtk.IconSize.LARGE_TOOLBAR)
         b.add(img)
         b.connect("realize", lambda w: w.get_event_window().set_cursor(
             Gdk.Cursor.new_from_name(w.get_display(), "pointer")))
@@ -265,7 +309,7 @@ class Shell(Gtk.Window):
     def volume(self, acao, valor):
         limite = ["-l", "1.0"] if acao == "set-volume" else []
         saida("wpctl", acao, *limite, "@DEFAULT_AUDIO_SINK@", valor)
-        self.atualizar_status()
+        self.atualizar_indicadores()
 
     def ajustar(self, *_):
         display = Gdk.Display.get_default()
@@ -280,15 +324,6 @@ class Shell(Gtk.Window):
         self.hora.set_text(time.strftime("%H:%M", agora))
         self.data.set_text(
             f"{DIAS[agora.tm_wday]}, {agora.tm_mday} de {MESES[agora.tm_mon - 1]} de {agora.tm_year}")
-        return True
-
-    def atualizar_status(self):
-        def trabalho():
-            return f"{estado_rede()}   ·   {estado_som()}"
-        def aplicar(txt):
-            self.status.set_text(txt)
-            return False
-        self._fundo(trabalho, aplicar)
         return True
 
     def atualizar_indicadores(self):

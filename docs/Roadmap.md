@@ -1,7 +1,7 @@
 # 🗺️ Roadmap do LunoOS
 
 Plano completo em **16 etapas**, com status do que já foi concluído e o que vem a seguir.
-Versão atual: **v0.12.0-alpha**.
+Versão atual: **v0.13.0-alpha**.
 
 ## Etapas
 
@@ -18,19 +18,20 @@ Versão atual: **v0.12.0-alpha**.
 | 9 | Luno Code | IDE leve (GtkSourceView, explorador, busca global, Git, terminal integrado, execução rápida e paleta de comandos). | ✅ Concluída |
 | 10 | Luno Spotlight | Busca global avançada (apps, ações, arquivos, comandos). | 🟡 Parcial (apps/ações via Menu, busca instantânea) |
 | 11 | Window Tiling | Tiling nativo (Super+Setas, regiões), layouts, atalhos de janela. | 🔜 Prevista |
-| 12 | Luno Browser | Navegador web leve e nativo (GTK 3 + WebKit2GTK): abas, endereço/busca, favoritos e downloads. | ✅ Concluída |
+| 12 | Luno Browser | Navegador web leve e nativo (GTK 3 + WebKit2GTK): abas, endereço/busca, favoritos, downloads, bloqueador nativo de anúncios/rastreadores, janela anônima, histórico pesquisável, zoom e DevTools. | ✅ Concluída |
 | 13 | Luno Store | Loja de apps/pacotes, instalação e atualizações. | 🔜 Prevista |
 | 14 | Performance | Perfilamento de memória/CPU, otimizações, consumo <1% de 4 GB (validação). | 🟡 Em andamento |
 | 15 | Localização/a11y | i18n completo, tema, acessibilidade (tamanho/foco). | 🔜 Prevista |
 | 16 | Lançamento estável | Releases por versão, testes em hardware real, documentação final. | 🔜 Prevista |
 
-## ✅ Concluído até agora (v0.12.0-alpha)
+## ✅ Concluído até agora (v0.13.0-alpha)
 
 - Build via GitHub Actions → Release `latest` com ISO direta (sem zip).
-- Dock flutuante, relógio em português, status rede/som, indicadores de apps abertos.
+- Dock flutuante com ícones temáticos (fallback Adwaita/Papirus), relógio em português, badge compacto de rede/som e indicadores de apps abertos.
 - Ponteiro: anel, Hot Corners (com toggle), Menu com busca instantânea, Controles Rápidos com sliders.
 - Luno Files (extração/compactação nativa e abertura no Edit/Media/Code), Luno Terminal, Luno Settings (6 abas, incluindo Modo Dev), Luno Tasks (desempenho + processos).
-- Luno Edit (GtkSourceView, abas, sintaxe, busca/substituição), Luno Media (imagem/áudio/vídeo com GStreamer), Luno Code (IDE leve com Git, terminal VTE, busca global e execução rápida) e Luno Browser (WebKit2GTK com abas, busca, favoritos e downloads).
+- Luno Edit (GtkSourceView, abas, sintaxe, busca/substituição), Luno Media (imagem/áudio/vídeo com GStreamer), Luno Code (IDE leve com Git, terminal VTE, busca global e execução rápida) e Luno Browser avançado (bloqueador nativo de anúncios/rastreadores por site, janela anônima efêmera, histórico pesquisável, zoom, DevTools e aceleração de mídia/HTML5 vídeo).
+- Tema Openbox escuro `LunoOS-Dark` (`#1b1730`/`#2a2447`) e margem inferior de 78 px para a dock.
 - Navegador padrão do sistema (`mimeapps.list`, `.desktop`, `BROWSER=luno-browser`) com links externos abrindo no Luno Browser.
 - Animações com picom e `luno_efeitos.py` respeitadas pelos novos apps.
 - CSS GTK global, scripts executáveis, `packages.list` Debian válido, associações MIME (`mimeapps.list`).

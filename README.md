@@ -4,7 +4,7 @@
 
 **Distribuição Linux customizada, leve e moderna — feita para leigos e para desenvolvedores.**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.12.0--alpha-orange)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.13.0--alpha-orange)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
 ![Arquitetura](https://img.shields.io/badge/arquitetura-x86__64-lightgrey)
 ![Stack](https://img.shields.io/badge/stack-Python%203%20%2B%20GTK%203%20%2B%20Openbox-5a4a7f)
@@ -44,7 +44,7 @@ no Luno Browser), enxuto e previsível.
 | **Luno Edit** | Editor de texto e código (GtkSourceView) com abas, destaque de sintaxe, busca/substituição e tema escuro. | ✅ Pronto |
 | **Luno Media** | Visualizador de imagens (zoom, rotação, papel de parede) e player de áudio/vídeo com GStreamer. | ✅ Pronto |
 | **Luno Code** | IDE leve: explorador de arquivos, busca global, Git (branch/status/commit/push), abas, terminal integrado (VTE), execução rápida e paleta de comandos. | ✅ Pronto |
-| **Luno Browser** | Navegador web nativo (WebKit2GTK) com abas, barra unificada de endereço/busca (DuckDuckGo), favoritos persistentes e downloads com barra de progresso. | ✅ Pronto |
+| **Luno Browser** | Navegador web nativo (WebKit2GTK) com abas, barra unificada de endereço/busca (DuckDuckGo), favoritos persistentes, downloads com barra de progresso, bloqueador nativo de anúncios/rastreadores, janela anônima efêmera, histórico pesquisável, zoom e DevTools. | ✅ Pronto |
 | **Luno Store** | Loja de aplicativos e pacotes do LunoOS. | 🔜 Previsto (etapa futura) |
 
 > Todos os apps nativos usam **Python 3 + GTK 3** e são descobertos automaticamente pelo
@@ -125,9 +125,15 @@ no Luno Browser), enxuto e previsível.
 | `Ctrl + T` / `Ctrl + W` | Nova aba / fechar aba ativa |
 | `Ctrl + Tab` / `Ctrl + Shift + Tab` | Próxima aba / aba anterior |
 | `Ctrl + L` | Focar a barra de endereço e pesquisa |
+| `Ctrl + Shift + N` | Nova janela anônima (contexto efêmero, sem histórico/cookies/cache em disco) |
+| `Ctrl + H` | Abrir histórico pesquisável (`~/.config/luno/browser_history.json`) com opção de limpar |
+| `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Aumentar / diminuir / restaurar o zoom da página |
+| `F12` ou `Ctrl + Shift + I` | Abrir as Ferramentas do desenvolvedor (WebInspector) |
 | `Alt + ←` / `Alt + →` | Voltar / avançar na página |
 | `F5` ou `Ctrl + R` | Recarregar a página |
 | `Esc` | Parar o carregamento |
+| Escudo na barra de navegação | Ver bloqueios da página e ativar/desativar o bloqueador de anúncios só neste site (salvo em `browser.json`) |
+| `⋮` na barra de navegação | Janela anônima, histórico, DevTools, zoom e bloqueador do site |
 | `★` na barra de endereço | Adicionar/remover favorito (salvo em `~/.config/luno/browser.json`) |
 | Barra inferior de downloads | Mostrar progresso, abrir o arquivo ou abrir a pasta no Luno Files |
 
@@ -172,10 +178,11 @@ sudo dd if=lunoos.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 ## 🗺️ Histórico de Versões / Changelog
 
-> Versão atual: **v0.12.0-alpha**
+> Versão atual: **v0.13.0-alpha**
 
 | Versão | Data | O que entrou |
 |--------|------|-------------|
+| **v0.13.0-alpha** | 2026-12-22 | Etapa 10: Luno Browser avançado — bloqueador nativo de anúncios/rastreadores (`WebKit2.UserContentFilter` + script de contagem via `UserContentManager`), escudo com contador por página, ativação/desativação por site persistida em `~/.config/luno/browser.json`, janela anônima (`Ctrl+Shift+N`, `WebContext.new_ephemeral()` sem histórico/cookies/cache em disco), histórico pesquisável (`Ctrl+H`) persistido atomicamente em `~/.config/luno/browser_history.json` com opção de limpar, zoom (`Ctrl++`/`Ctrl+-`/`Ctrl+0`), DevTools (`F12`/`Ctrl+Shift+I`, `WebInspector`), aceleração por hardware e mídia/HTML5 vídeo no WebKit; tema Openbox escuro `LunoOS-Dark` (`#1b1730`/`#2a2447`) e margem inferior de 78 px no `rc.xml`; `meu-shell` sem linha de status duplicada, badge em pílula compacta e ícones temáticos da dock com fallback Adwaita/Papirus. |
 | **v0.12.0-alpha** | 2026-12-22 | Etapa 9: Luno Browser (`luno-browser`, Python 3 + GTK 3 + WebKit2GTK 4.1/4.0) com abas dinâmicas (`Ctrl+T`/`Ctrl+W`, títulos, `+`/`×`), navegação (voltar/avançar, recarregar/parar, início), barra unificada de endereço/pesquisa (URL/domínio direto e busca no DuckDuckGo), barra fina de progresso, favoritos com estrela `★` e barra rápida persistidos atomicamente em `~/.config/luno/browser.json`, downloads automáticos em `~/Downloads` com barra discreta de progresso e ações para abrir arquivo ou pasta no Luno Files (argumento inicial no `luno-files`), integração na Dock, Menu Iniciar/Spotlight, `.desktop` com handlers http/https/HTML/XML, `mimeapps.list`, `BROWSER=luno-browser`, pacotes WebKit2GTK/GStreamer no `packages.list` e `chmod 755` no `build.sh`. |
 | **v0.11.0-alpha** | 2026-12-22 | Etapa 8: Luno Code (`luno-code`, IDE leve em GTK 3 + GtkSourceView + Vte.Terminal) com Activity Bar, Explorador (árvore, novo arquivo/pasta, renomear/excluir via menu de contexto), Busca Global (`Ctrl+Shift+F`), painel Git (branch, `git status --short`, Commit/Push), abas com indicador `•`, numeração de linhas, sintaxe, auto-indentação, fechamento automático de pares e busca interna (`Ctrl+F`), terminal integrado e aba Saída/Execução (`Ctrl+\``), execução rápida (`F5`/▶ para Python, Bash, C/C++, HTML e JSON), Paleta de Comandos (`Ctrl+Shift+P`) e barra de status; integração no Menu/Spotlight (`luno-ponteiro`), Modo Dev no `luno-settings`, "Abrir com Luno Code" no `luno-files`, `luno-code.desktop`, `git`/`build-essential` no `packages.list` e `chmod 755` no `build.sh`. |
 | **v0.10.0-alpha** | 2026-12-22 | Etapa 7: Luno Edit (`luno-edit`, GtkSourceView, abas, sintaxe, busca/substituição), Luno Media (`luno-media`, imagens/GIF/WebP/SVG + áudio/vídeo GStreamer + papel de parede em `aparencia.json`), Luno Files com associação a Edit/Media e menu de contexto Extrair aqui / Compactar em .zip, `luno-edit.desktop`, `luno-media.desktop`, `mimeapps.list`, Luno Edit/Media no Menu e Spotlight instantâneo (`luno-ponteiro`), pacotes GtkSourceView/GStreamer/WebP em `packages.list` e `chmod 755` no `build.sh`. |
