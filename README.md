@@ -4,7 +4,7 @@
 
 **Distribuição Linux customizada, leve e moderna — feita para leigos e para desenvolvedores.**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.15.0--alpha-orange)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.15.1--alpha-orange)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
 ![Arquitetura](https://img.shields.io/badge/arquitetura-x86__64-lightgrey)
 ![Stack](https://img.shields.io/badge/stack-Python%203%20%2B%20GTK%203%20%2B%20Openbox-5a4a7f)
@@ -59,13 +59,13 @@ no Luno Browser), enxuto e previsível.
 
 | Atalho | Ação |
 |--------|------|
-| `Super + Space` | Alternar / abrir o Menu Iniciar |
+| `Super + Space` | Abrir o Menu Iniciar |
 | `Super + Enter` | Abrir o **Luno Terminal** |
 | `Super + E` | Abrir o **Luno Files** |
 | `Ctrl + Shift + Esc` | Abrir o **Luno Tasks** (Gerenciador de Tarefas) |
 | `Print` | Capturar tela |
-| `Super + Canto Esquerdo` | Abrir o **Menu Iniciar** (Hot Corner) |
-| `Super + Canto Direito` | Abrir os **Controles Rápidos** (Hot Corner) |
+| `Canto inferior esquerdo` | Abrir o **Menu Iniciar** (Hot Corner) |
+| `Canto inferior direito` | Abrir os **Controles Rápidos** (Hot Corner) |
 | `Ctrl` (toque curto) | Localizar o ponteiro na tela (anel) |
 | *Agitar o mouse* | Localizar o ponteiro na tela (anel) |
 | `Alt + F4` | Fechar a janela ativa |
@@ -179,10 +179,11 @@ sudo dd if=lunoos.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 ## 🗺️ Histórico de Versões / Changelog
 
-> Versão atual: **v0.15.0-alpha**
+> Versão atual: **v0.15.1-alpha**
 
 | Versão | Data | O que entrou |
 |--------|------|-------------|
+| **v0.15.1-alpha** | 2026-12-23 | Fix crítico de inicialização + consolidação Mint-Y Dark e Puppy: remove `selection-mode: none` (inválido no GTK 3.24, que lançava `GLib.Error` em `estilo()` e derrubava todos os apps) e adiciona `aplicar_css`/`provedor_css` com `try/except` e fallback em `luno_comum`, `meu-shell`, `luno-ponteiro` e `luno-files`; `autostart` 100% em background com logs em `/tmp/luno-session.log` e backoff de 3s; `themerc` sem `rgba()` e sem curingas `*`; `rc.xml` com `font place` válido e `menu.xml` próprio; Menu Iniciar em 2 colunas estilo Mint (categorias, busca no topo, rodapé de sessão com Bloquear corrigido) e `Super+Espaço`; paleta `#1e1e24`/`#272730`/`#32323e` e destaque `#35a854` (hover `#3db85f`) com Papirus-Dark e Inter em `settings.ini`; `earlyoom` em `/etc/default/earlyoom` com `EARLYOOM_ARGS` válidos; Modo Lite <= 2 GB em escritor único `luno_efeitos.py` (sem corrida) e redução real de cache/aceleração WebKit no `luno-browser`; `grub.cfg` sem flags dracut (mantém `toram`); `build.sh` garante LF, shebang e `chmod 755` em todos os binários. |
 | **v0.15.0-alpha** | 2026-12-23 | Etapa 11 — Redesign visual estilo Linux Mint e otimização extrema de RAM: `luno_comum.py` refatorado com Design System Mint-Y Dark (paleta #1e1e24/#252d3e/#2d2d37, destaque esmeralda #35a854, tipografia Inter, hierarquia visual, componentes com border-radius: 8px e transições suaves); tema Openbox LunoOS-Dark com bordas 1px, botões minimalistas e menu/OSD polidos; `picom.conf` com sombras suaves (shadow-radius 14, opacity 0.35) e modo lite automático via `luno-otimizar-sessao` e `luno-lowram-guard` (<= 2048 MB desativa animações/blur, <= 1536 MB limita navegador); `meu-shell` e `luno-ponteiro` com ícones Papirus-Dark, dock com sombra/profundidade e Menu Iniciar com rodapé de sessão (Bloquear/Reiniciar/Desligar); `luno-files` CSS de menu atualizado; otimização de RAM: `sysctl` com swappiness=150/vfs_cache_pressure=50/page-cluster=0/dirty ratios, `earlyoom` habilitado e configurado em `/etc/earlyoom.conf`, `zram` zstd 50% pri=100, `grub.cfg` com opção "Modo Turbo (toram)", serviços desnecessários mascarados (ModemManager, cups-browsed, man-db, e2scrub). Arquivos afetados: `luno_comum.py`, `themerc`, `rc.xml`, `picom.conf`, `meu-shell`, `luno-ponteiro`, `luno-files`, `build.sh`, `packages.list`, `grub.cfg`, `99-luno-performance.conf`, `earlyoom.conf`, `luno-otimizar-sessao`, `luno-lowram-guard`, `autostart`, `aparencia.json`. |
 | **v0.14.2-alpha** | 2026-12-23 | Fix: navegador não crasha mais em alguns sites (remoção do override invasivo de `Element.prototype.setAttribute` e `try/catch` defensivo em `fetch`/`XMLHttpRequest` do bloqueador de anúncios — `luno-browser`); `luno-files` agora abre arquivos de jogo/programa (`.jar` via `java -jar`, `.sh`/`.bash` via `bash`, `.bat`/`.com` via Wine/`luno-exe`); `luno-exe` aceita URIs `file://` passadas por `.desktop`. Arquivos afetados: `luno-browser`, `luno-files`, `luno-exe`. |
 | **v0.14.1-alpha** | 2026-12-23 | Fix: execução de `.exe`/`.msi` deixando de travar no download de Wine Mono/Gecko — `luno-exe` força `WINEDLLOVERRIDES="mscoree,mshtml="`, `WINEDEBUG=-all`, `WINEPREFIX=~/.wine` e `WINEARCH=win64` (fallback automático em prefixo existente), captura o stderr/log do Wine e abre janela GTK com o motivo exato e botão "Copiar log" quando o código de saída não é zero; `luno-files` lança `.exe`/`.AppImage`/editores com `cwd` = pasta do arquivo, `start_new_session=True` e `APPIMAGE_EXTRACT_AND_RUN=1` para AppImages em modo Live (OverlayFS/SquashFS, sem FUSE); sessão Openbox exporta `DISPLAY`/`XAUTHORITY`/`PATH`, inicializa D-Bus (`dbus-update-activation-environment --systemd --all` ou `dbus-launch`) e sobe agente Polkit (`lxpolkit`/`polkit-gnome`); `packages.list` inclui `fonts-wine`, `cabextract`, `dbus-x11` e `lxpolkit`, e `build.sh` mantém `dpkg --add-architecture i386` antes do `apt-get update`. |

@@ -18,7 +18,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 sys.path.insert(0, "/usr/local/lib/lunoos")
-from luno_comum import estilo, secao, card, botao, revelador
+from luno_comum import estilo, secao, card, botao, revelador, aplicar_css
 
 ARQ = os.path.expanduser("~/.config/luno/ponteiro.json")
 TAMANHOS = {24: "Normal (24)", 32: "Grande (32)", 48: "Enorme (48)"}
@@ -55,23 +55,31 @@ def _norm(texto):
         .decode("ascii").lower()
 
 CSS = b"""
-.luno { background-color: #2d2d37; color: #eceff4; font-family: Inter, Cantarell, sans-serif;
-        border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; }
-.luno button { background: #2d2d37; color: #eceff4; border: 1px solid rgba(255,255,255,0.08);
-        border-radius: 8px; padding: 10px 16px; min-height: 40px;
-        box-shadow: none; text-shadow: none; font-size: 13px; font-weight: 600;
-        transition: all 140ms ease; }
-.luno button:hover { background: #35a854; color: #0b1f14; border-color: #35a854; }
+.luno { background-color: #1e1e24; color: #eceff4; font-family: "Inter", "Noto Sans", sans-serif;
+        border: 1px solid #3a3a46; border-radius: 10px; box-shadow: none; }
+.luno button { background-color: #272730; color: #eceff4; border: 1px solid #3a3a46;
+        border-radius: 6px; padding: 6px 10px; min-height: 32px;
+        box-shadow: none; text-shadow: none; font-size: 13px; }
+.luno button:hover { background-color: #32323e; color: #eceff4; border-color: #3a3a46; }
 .luno button:focus { border-color: #35a854; }
-.luno button:checked, .luno button.confirmar { background: #35a854; color: #0b1f14; border-color: #35a854; }
-.luno .titulo { font-size: 21px; font-weight: 800; color: #eceff4; }
-.luno .subtitulo { font-size: 13px; color: #a0a0b0; margin-bottom: 8px; }
-.luno entry { font-size: 13px; background-color: #252d3e; border: 1px solid rgba(255,255,255,0.08);
-        border-radius: 8px; color: #eceff4; }
+.luno button:checked, .luno button.confirmar { background-color: #35a854; color: #0b1f14; border-color: #35a854; }
+.luno button.confirmar:hover { background-color: #3db85f; color: #0b1f14; border-color: #3db85f; }
+.luno .titulo { font-size: 16px; font-weight: bold; color: #eceff4; }
+.luno .subtitulo { font-size: 12px; color: #a8a8b8; margin-bottom: 4px; }
+.luno entry { font-size: 13px; background-color: #272730; border: 1px solid #3a3a46;
+        border-radius: 6px; color: #eceff4; padding: 6px 10px; min-height: 30px; box-shadow: none; }
 .luno entry:focus { border-color: #35a854; }
-.luno scale slider { min-width: 16px; min-height: 16px; background: #eceff4; }
-.luno scale scale { background: #35a854; }
-.luno scale trough { background: #252d3e; }
+.luno scale slider { min-width: 16px; min-height: 16px; background-color: #eceff4; }
+.luno scale trough highlight { background-color: #35a854; }
+.luno scale trough { background-color: #3a3a46; }
+.luno button.categoria { background-color: transparent; border-color: transparent;
+        box-shadow: none; padding: 8px 10px; }
+.luno button.categoria:hover { background-color: #32323e; border-color: transparent; }
+.luno button.categoria:checked { background-color: #32323e; color: #eceff4;
+        border-color: transparent; box-shadow: inset 3px 0 #35a854; }
+.luno button.app-linha { background-color: transparent; border-color: transparent;
+        box-shadow: none; padding: 6px 10px; min-height: 36px; }
+.luno button.app-linha:hover { background-color: #32323e; border-color: transparent; }
 """
 
 def carregar():
@@ -197,6 +205,7 @@ class Painel(Gtk.Window):
         rotulo = Gtk.Label(label=titulo, xalign=0)
         rotulo.get_style_context().add_class("titulo")
         self.caixa.pack_start(rotulo, False, False, 0)
+        self.rotulo = rotulo
         subtitulo = Gtk.Label(label="", xalign=0)
         subtitulo.get_style_context().add_class("subtitulo")
         self.caixa.pack_start(subtitulo, False, False, 0)
@@ -214,80 +223,224 @@ class Painel(Gtk.Window):
         self.caixa.pack_start(caixa, False, False, 0)
         return caixa
 
+    LARGURA_MIN = 340
+
     def abrir_no_canto(self):
         self.atualizar()
         self.get_child().show()
         self.caixa.show_all()
         area = monitor_principal()
         _, natural = self.get_preferred_size()
-        largura = max(natural.width, 320)
-        x = area.x + area.width - largura - 12 if self.direita else area.x + 12
+        largura = min(max(natural.width, self.LARGURA_MIN), max(300, area.width - 24))
+        altura_max = max(220, area.height - 100)
+        altura = min(max(natural.height, 240), altura_max)
         self.set_size_request(largura, -1)
-        self.move(x, area.y + 12)
+        self.resize(largura, altura)
+        x = area.x + area.width - largura - 12 if self.direita else area.x + 12
+        # Ancorado acima do dock inferior (margem inferior do Openbox = 78px).
+        y = max(area.y + 8, area.y + area.height - altura - 86)
+        self.move(x, y)
         self.present_with_time(Gtk.get_current_event_time())
 
     def atualizar(self):
         pass
 
 
+CATEGORIAS = (
+    ("todos", "Todos", ("view-grid", "applications-all")),
+    ("acessorios", "Acessórios", ("applications-utilities", "accessories-text-editor")),
+    ("internet", "Internet", ("applications-internet", "web-browser")),
+    ("escritorio", "Escritório", ("applications-office", "x-office-document")),
+    ("dev", "Desenvolvimento", ("applications-development", "applications-engineering")),
+    ("midia", "Mídia", ("applications-multimedia", "multimedia-player")),
+    ("sistema", "Sistema", ("preferences-system", "applications-system")),
+)
+
+CATS_LUNO = {
+    "luno-files": {"acessorios"},
+    "luno-browser": {"internet"},
+    "luno-code": {"dev"},
+    "luno-edit": {"acessorios", "escritorio"},
+    "luno-media": {"midia"},
+    "luno-terminal": {"sistema", "acessorios"},
+    "luno-settings": {"sistema"},
+    "luno-tasks": {"sistema"},
+}
+
+
+def imagem_icone(nomes, px=24):
+    """Ícone vetorial nítido do Papirus-Dark (pixel_size explícito)."""
+    if isinstance(nomes, str):
+        candidatos = (nomes, "application-x-executable")
+    else:
+        candidatos = tuple(nomes) + ("application-x-executable",)
+    tema = Gtk.IconTheme.get_default()
+    escolhido = candidatos[-1]
+    if tema is not None:
+        for n in candidatos:
+            try:
+                if tema.has_icon(n):
+                    escolhido = n
+                    break
+            except Exception:
+                continue
+    img = Gtk.Image.new_from_icon_name(escolhido, Gtk.IconSize.DIALOG)
+    img.set_pixel_size(px)
+    return img
+
+
 class Menu(Painel):
+    """Menu Iniciar estilo Mint: busca no topo, categorias à esquerda,
+    aplicativos à direita e sessão/energia no rodapé."""
+    LARGURA_MIN = 580
+
     def __init__(self):
-        super().__init__("Iniciar", direita=False)
-        self.subtitulo.set_text("Busque aplicativos e atalhos rápidos")
+        super().__init__("Menu Iniciar", direita=False)
+        # Barra de busca no topo absoluto do painel.
+        self.rotulo.set_no_show_all(True)
+        self.rotulo.hide()
+        self.subtitulo.set_no_show_all(True)
+        self.subtitulo.hide()
+
+        self.categoria_ativa = "todos"
         self.indice_spotlight = []
+        self._cats = {}
+        self.confirmaveis = []
+        self._confirm_tokens = {}
+
         busca = Gtk.Entry(placeholder_text="Buscar aplicativos…", hexpand=True)
         busca.connect("activate", self._buscar_enter)
         busca.connect("changed", lambda *_: self.filtrar_spotlight())
         self.caixa.pack_start(busca, False, False, 0)
+        self.caixa.reorder_child(busca, 0)
         self.busca = busca
 
-        rolagem = Gtk.ScrolledWindow(min_content_height=320)
-        rolagem.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self.apps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        rolagem.add(self.apps)
-        self.caixa.pack_start(rolagem, True, True, 0)
+        # Corpo em duas colunas.
+        meio = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
+                       hexpand=True, vexpand=True)
+        self.caixa.pack_start(meio, True, True, 0)
 
-        # Rodapé de sessão/energia estilo Mint (Bloquear, Reiniciar, Desligar).
-        rodape = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        rodape.set_margin_top(8)
-        self.confirmaveis = []
-        for texto, comando, confirmar_segundo in (
-                ("Bloquear", "loginctl lock-session", False),
-                ("Reiniciar", "reboot", True),
-                ("Desligar", "poweroff", True)):
-            b = botao_ponteiro(rodape, texto,
-                               lambda w, c=comando, conf=confirmar_segundo:
-                               self.confirmar(w, c, conf))
-            self.confirmaveis.append((b, texto))
+        col_cats = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                           width_request=176, margin_top=2, margin_bottom=2)
+        col_cats.get_style_context().add_class("coluna-categorias")
+        meio.pack_start(col_cats, False, False, 0)
+        self.col_cats = col_cats
+
+        self.cats_botoes = {}
+        self._trocando_cat = False
+        for cid, rotulo, icone in CATEGORIAS:
+            b = Gtk.ToggleButton()
+            self.cats_botoes[cid] = b
+            b.get_style_context().add_class("categoria")
+            h = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            h.pack_start(imagem_icone(icone, 16), False, False, 0)
+            lbl = Gtk.Label(label=rotulo, xalign=0)
+            lbl.set_single_line_mode(True)
+            h.pack_start(lbl, True, True, 0)
+            b.add(h)
+            b.connect("toggled", self._trocar_categoria, cid)
+            col_cats.pack_start(b, False, False, 0)
+            if cid == "todos":
+                b.set_active(True)
+
+        self.rolagem = Gtk.ScrolledWindow()
+        self.rolagem.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.rolagem.set_property("min-content-height", 320)
+        self.rolagem.set_property("min-content-width", 320)
+        self.apps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        self.rolagem.add(self.apps)
+        meio.pack_start(self.rolagem, True, True, 0)
+
+        # Rodapé fixo de sessão/energia (separator acima, botões no fundo).
+        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        sep.get_style_context().add_class("luno-sep")
+        rodape = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6,
+                         margin_top=6, margin_bottom=2)
         self.caixa.pack_end(rodape, False, False, 0)
+        self.caixa.pack_end(sep, False, False, 0)
 
-        # Seção de aplicativos rápidos (System/Utilidades) acima do rodapé.
-        secao(self.caixa, "Utilidades")
-        utils = self.linha()
-        for nome, cmd in (("Luno Files", ["luno-files"]),
-                         ("Luno Terminal", ["luno-terminal"]),
-                         ("Luno Settings", ["luno-settings"]),
-                         ("Luno Tasks", ["luno-tasks"])):
-            botao_ponteiro(utils, nome, lambda _, c=cmd: (self.hide(), abrir(*c)))
+        for texto, icone, cmd, conf in (
+                ("Bloquear", ("system-lock-screen", "changes-prevent"), ["loginctl", "lock-session"], False),
+                ("Reiniciar", ("system-reboot", "system-restart"), ["systemctl", "reboot"], True),
+                ("Desligar", ("system-shutdown", "system-shutdown-symbolic"), ["systemctl", "poweroff"], True)):
+            b = mao(Gtk.Button(label=texto))
+            rodape.pack_start(b, True, True, 0)
+            b.set_tooltip_text(texto)
+            b.connect("clicked", lambda _, bot=b, c=cmd, k=conf:
+                      self.confirmar(bot, c, k))
+            self.confirmaveis.append((b, texto, cmd, conf))
+
+    def abrir_no_canto(self):
+        area = monitor_principal()
+        self.rolagem.set_property(
+            "min-content-height", max(140, min(320, area.height - 230)))
+        self.rolagem.set_property(
+            "min-content-width", max(220, min(360, area.width - 220)))
+        super().abrir_no_canto()
+
+    def _trocar_categoria(self, b, cid):
+        """Grupo exclusivo manual (ToggleButton): sempre exatamente 1 categoria ativa."""
+        if self._trocando_cat:
+            return
+        self._trocando_cat = True
+        try:
+            if b.get_active():
+                for outro in self.cats_botoes.values():
+                    if outro is not b:
+                        outro.set_active(False)
+                self.categoria_ativa = cid
+            else:
+                b.set_active(True)
+        finally:
+            self._trocando_cat = False
+        self.filtrar_spotlight()
+
+    def _resetar_confirmaveis(self, exceto=None):
+        for item in self.confirmaveis:
+            b, texto = item[0], item[1]
+            if b is exceto:
+                continue
+            b.set_label(texto)
+            b.get_style_context().remove_class("confirmar")
+            self._confirm_tokens.pop(b, None)
 
     def confirmar(self, b, comando, segundos=True):
+        """Bloquear executa direto; Reiniciar/Desligar pedem 2º clique (4s limite).
+
+        comando é sempre uma lista de argumentos (ex.: ['loginctl', 'lock-session']),
+        nunca uma string única com espaços (que causaria FileNotFoundError).
+        """
+        cmd = list(comando) if isinstance(comando, (list, tuple)) else [str(comando)]
         if b.get_style_context().has_class("confirmar"):
-            abrir("systemctl", comando)
+            self._resetar_confirmaveis()
+            self.hide()
+            abrir(*cmd)
             return
-        if segundos:
-            b.set_label(f"Confirmar: {b.get_label().lower()}")
-            b.get_style_context().add_class("confirmar")
-        else:
-            abrir(comando)
+        if not segundos:
+            self._resetar_confirmaveis()
+            self.hide()
+            abrir(*cmd)
+            return
+
+        self._resetar_confirmaveis(exceto=b)
+        texto_padrao = next((t for btn, t, _, _ in self.confirmaveis if btn is b), "Confirmar")
+        b.set_label("Confirmar?")
+        b.get_style_context().add_class("confirmar")
+        token = object()
+        self._confirm_tokens[b] = token
+
+        def expirar():
+            if self._confirm_tokens.get(b) is token:
+                b.set_label(texto_padrao)
+                b.get_style_context().remove_class("confirmar")
+                self._confirm_tokens.pop(b, None)
+            return False
+
+        GLib.timeout_add_seconds(4, expirar)
 
     def _buscar_enter(self, e):
-        termo = e.get_text().strip()
-        if not termo:
-            self.filtrar_spotlight()
-            return
         matches = self.filtrar_spotlight()
         if matches:
-            # Comportamento de Spotlight: Enter abre o primeiro resultado.
             matches[0][2]()
 
     def filtrar_spotlight(self):
@@ -295,56 +448,124 @@ class Menu(Painel):
         partes = termo.split()
         matches = []
         for linha, termos, acao in self.indice_spotlight:
-            visivel = all(p in termos for p in partes) if partes else True
+            na_cat = (self.categoria_ativa == "todos"
+                      or self.categoria_ativa in self._cats.get(linha, ()))
+            no_texto = all(p in termos for p in partes) if partes else True
+            visivel = na_cat and no_texto
             linha.set_visible(visivel)
             if visivel:
                 matches.append((linha, termos, acao))
         return matches
 
+    def _cats_instalado(self, app):
+        cats = set()
+        try:
+            brutas = app.get_categories() if hasattr(app, "get_categories") else None
+        except Exception:
+            brutas = None
+        if isinstance(brutas, str):
+            lista = brutas.replace(",", ";").split(";")
+        elif isinstance(brutas, (list, tuple)):
+            lista = [str(x) for x in brutas]
+        else:
+            lista = []
+        fd = set(lista)
+        if fd & {"Network", "WebBrowser", "Email", "Dialup"}:
+            cats.add("internet")
+        if fd & {"Office", "WordProcessor", "Spreadsheet", "Presentation", "Database", "Finance"}:
+            cats.add("escritorio")
+        if fd & {"Development", "IDE", "Building", "Debugger"}:
+            cats.add("dev")
+        if fd & {"AudioVideo", "Audio", "Video", "Graphics", "Music", "Player"}:
+            cats.add("midia")
+        if fd & {"System", "Settings", "PackageManager", "Monitor", "TerminalEmulator"}:
+            cats.add("sistema")
+        if not cats or (fd & {"Utility", "TextEditor", "Archiving", "Calculator"}):
+            cats.add("acessorios")
+        return cats
+
     def atualizar(self):
-        for b, texto in self.confirmaveis:
-            b.set_label(texto)
-            b.get_style_context().remove_class("confirmar")
+        self._resetar_confirmaveis()
         for filho in list(self.apps.get_children()):
             filho.destroy()
         self.indice_spotlight = []
+        self._cats = {}
+
         proprios = {cmd[0] for _, cmd, _ in APPS_LUNO}
-        instalados = sorted(
-            (a for a in Gio.AppInfo.get_all()
-             if a.should_show() and os.path.basename(a.get_executable() or "") not in proprios),
-            key=lambda a: a.get_display_name().lower())
+        vistos = set()
+        instalados = []
+        try:
+            todos = list(Gio.AppInfo.get_all() or [])
+        except Exception:
+            todos = []
+        for a in todos:
+            try:
+                if not a.should_show():
+                    continue
+                exe = os.path.basename(a.get_executable() or "")
+            except Exception:
+                continue
+            if exe in proprios:
+                continue
+            try:
+                ident = a.get_id() or ""
+            except Exception:
+                ident = ""
+            chave = ident or exe or (a.get_display_name() or "")
+            if not chave or chave in vistos:
+                continue
+            vistos.add(chave)
+            instalados.append(a)
+        instalados.sort(key=lambda a: (a.get_display_name() or "").lower())
+
         for nome, cmd, icone in APPS_LUNO:
-            self._card_app(nome, icone, lambda _, c=cmd: self.rodar(*c),
-                           termos=PALAVRAS_SPOTLIGHT.get(cmd[0], ""))
+            self._card_app(nome, icone, lambda c=cmd: self.rodar(*c),
+                           termos=PALAVRAS_SPOTLIGHT.get(cmd[0], ""),
+                           cats=CATS_LUNO.get(cmd[0], {"acessorios"}))
         for app in instalados:
-            gicon = app.get_icon()
-            img = (Gtk.Image.new_from_gicon(gicon, Gtk.IconSize.MENU)
-                   if gicon else None)
+            nome = app.get_display_name() or "Aplicativo"
+            gicon = None
+            try:
+                gicon = app.get_icon()
+            except Exception:
+                pass
+            if gicon is not None:
+                img = Gtk.Image.new_from_gicon(gicon, Gtk.IconSize.DIALOG)
+                img.set_pixel_size(24)
+            else:
+                img = imagem_icone("application-x-executable", 24)
             kw = list(app.get_keywords() or []) if hasattr(app, "get_keywords") else []
             termos = f"{app.get_description() or ''} {' '.join(kw)}"
-            self._card_app(app.get_display_name(), None,
-                           lambda _, a=app: (self.hide(), a.launch([], None)),
-                           icone_img=img, termos=termos)
+            self._card_app(nome, None, lambda a=app: self._lancar_app(a),
+                           icone_img=img, termos=termos, cats=self._cats_instalado(app))
+
         self.apps.show_all()
         self.busca.set_text("")
         self.filtrar_spotlight()
         self.busca.grab_focus()
 
-    def _card_app(self, nome, icone, acao, icone_img=None, termos=""):
-        linha = Gtk.Box(spacing=14, margin_top=4, margin_bottom=4)
-        if icone_img is not None:
-            img = icone_img
-        else:
-            img = Gtk.Image.new_from_icon_name(icone or "application-x-executable",
-                                               Gtk.IconSize.MENU)
+    def _lancar_app(self, app):
+        self.hide()
+        try:
+            app.launch([], None)
+        except Exception as erro:
+            print(f"Falha ao abrir aplicativo {app.get_display_name()}: {erro}", flush=True)
+
+    def _card_app(self, nome, icone, acao, icone_img=None, termos="", cats=()):
+        b = Gtk.Button()
+        b.get_style_context().add_class("app-linha")
+        linha = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        img = icone_img if icone_img is not None else imagem_icone(icone or "application-x-executable", 24)
         linha.pack_start(img, False, False, 0)
-        b = Gtk.Button(label=nome)
-        b.connect("clicked", acao)
-        b.get_style_context().add_class("plano")
-        linha.pack_start(b, True, True, 0)
-        self.apps.pack_start(linha, False, False, 0)
-        self.indice_spotlight.append((linha, _norm(f"{nome} {termos}"),
-                                      lambda f=acao: f(None)))
+        lbl = Gtk.Label(label=nome, xalign=0)
+        lbl.set_single_line_mode(True)
+        lbl.set_max_width_chars(36)
+        linha.pack_start(lbl, True, True, 0)
+        b.add(linha)
+        b.connect("clicked", lambda _, f=acao: f())
+        self.apps.pack_start(b, False, False, 0)
+        self._cats[b] = set(cats or ())
+        self.indice_spotlight.append((b, _norm(f"{nome} {termos}"), acao))
 
     def rodar(self, *cmd):
         self.hide()
@@ -460,7 +681,7 @@ def aplicar_tamanho(tamanho):
 
 
 class Vigia:
-    """Consulta o ponteiro e o teclado cerca de 33 vezes por segundo."""
+    """Consulta o ponteiro e o teclado cerca de 16 vezes por segundo (60 ms)."""
     CTRL = {37, 105}
     BOTOES = (Gdk.ModifierType.BUTTON1_MASK | Gdk.ModifierType.BUTTON2_MASK
               | Gdk.ModifierType.BUTTON3_MASK)
@@ -478,7 +699,7 @@ class Vigia:
         self.rastro = []
         self.ctrl_desde, self.ctrl_sujo = None, False
         self.canto_desde, self.armado = None, self.cfg.get("cantos", True)
-        GLib.timeout_add(30, self.tique)
+        GLib.timeout_add(60, self.tique)
 
     def fechar_fora(self, x, y):
         """Clicar na área de trabalho nem sempre tira o foco do painel."""
@@ -556,12 +777,12 @@ class Vigia:
 
     def ver_cantos(self, agora, apertado, x, y):
         a = monitor_principal()
-        no_topo = y <= a.y + 1
-        esquerda = no_topo and x <= a.x + 1
-        direita = no_topo and x >= a.x + a.width - 2
+        no_rodape = y >= a.y + a.height - 2
+        esquerda = no_rodape and x <= a.x + 1
+        direita = no_rodape and x >= a.x + a.width - 2
         if not (esquerda or direita):
             self.canto_desde = None
-            if y > a.y + 30 or a.x + 30 < x < a.x + a.width - 30:
+            if y < a.y + a.height - 30 or a.x + 30 < x < a.x + a.width - 30:
                 self.armado = True
             return
         if apertado:
@@ -629,11 +850,8 @@ def main():
 
     GLib.set_prgname("luno-ponteiro")
     estilo("luno-ponteiro")
-    estilo_provider = Gtk.CssProvider()
-    estilo_provider.load_from_data(CSS)
-    Gtk.StyleContext.add_provider_for_screen(
-        Gdk.Screen.get_default(), estilo_provider,
-        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    aplicar_css(CSS, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 201,
+                fallback=b".luno { background-color: #1e1e24; color: #eceff4; }")
     vigia = Vigia()  # mantém a referência viva
 
     def abrir_menu(*_):

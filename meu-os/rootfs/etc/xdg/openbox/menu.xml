@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="Menu LunoOS">
+    <item label="Menu Iniciar">
+      <action name="Execute"><command>luno-ponteiro --menu</command></action>
+    </item>
+    <item label="Luno Terminal">
+      <action name="Execute"><command>luno-terminal</command></action>
+    </item>
+    <item label="Luno Files (Arquivos)">
+      <action name="Execute"><command>luno-files</command></action>
+    </item>
+    <item label="Luno Browser (Navegador)">
+      <action name="Execute"><command>luno-browser</command></action>
+    </item>
+    <separator/>
+    <item label="Configurações do Sistema">
+      <action name="Execute"><command>luno-settings</command></action>
+    </item>
+    <item label="Gerenciador de Tarefas">
+      <action name="Execute"><command>luno-tasks</command></action>
+    </item>
+    <separator/>
+    <item label="Reconfigurar o Openbox">
+      <action name="Reconfigure"/>
+    </item>
+    <separator/>
+    <item label="Bloquear sessão">
+      <action name="Execute"><command>loginctl lock-session</command></action>
+    </item>
+    <item label="Reiniciar">
+      <action name="Execute"><command>systemctl reboot</command></action>
+    </item>
+    <item label="Desligar">
+      <action name="Execute"><command>systemctl poweroff</command></action>
+    </item>
+  </menu>
+</openbox_menu>

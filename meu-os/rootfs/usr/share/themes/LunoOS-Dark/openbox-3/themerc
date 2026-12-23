@@ -1,93 +1,122 @@
-# LunoOS-Dark — tema Openbox escuro moderno (estética Mint-Y Dark / Modern Flat).
-# Fundo base #1e1e24, superfícies #252d3e / #2d2d37, borda sutil e destaque
-# verde esmeralda #35a854. Bordas de 1 px, botões minimalistas sem pixelado.
+# LunoOS-Dark - tema Openbox minimalista estilo Mint-Y Dark.
+# Paleta: base #1e1e24, painel inativo #272730, hover/selecao #32323e,
+# destaque esmeralda #35a854 (hover #3db85f), bordas sutis de 1px.
+# NOTA: Openbox NAO aceita rgba() (somente hex/nome X11) e NAO expande curingas
+# "*" em chaves - por isso apenas chaves exatas e cores #RRGGBB sao usadas.
 
-# Barras de título (ativas #1e1e24, inativas #252d3e)
+# Barras de titulo
 window.active.title.bg: flat solid
 window.active.title.bg.color: #1e1e24
+window.active.title.bg.border.color: #3a3a46
 window.inactive.title.bg: flat solid
-window.inactive.title.bg.color: #252d3e
-
-window.active.title.separator.color: rgba(255,255,255,0.08)
-window.inactive.title.separator.color: #2d2d37
+window.inactive.title.bg.color: #272730
+window.inactive.title.bg.border.color: #32323e
+window.active.title.separator.color: #3a3a46
+window.inactive.title.separator.color: #32323e
 
 window.active.label.bg: parentrelative
 window.active.label.text.color: #eceff4
 window.inactive.label.bg: parentrelative
-window.inactive.label.text.color: #a0a0b0
-window.label.text.justify: center
+window.inactive.label.text.color: #a8a8b8
+window.label.text.justify: left
 
-# Bordas e cliente (1 px, sutis)
-window.active.border.color: #2d2d37
-window.inactive.border.color: #252d3e
+# Bordas e cliente (1 px finas e sutis)
+window.active.border.color: #35a854
+window.inactive.border.color: #32323e
+window.undecorated.active.border.color: #3a3a46
+window.undecorated.inactive.border.color: #272730
 window.active.client.color: #1e1e24
-window.inactive.client.color: #252d3e
+window.inactive.client.color: #272730
 
-# Alças
-window.*.handle.bg: flat solid
-window.*.handle.bg.color: #2d2d37
-window.*.grip.bg: flat solid
-window.*.grip.bg.color: #2d2d37
+# Alcas e grip (chaves explicitas: Openbox nao expande "window.*")
+window.active.handle.bg: flat solid
+window.active.handle.bg.color: #272730
+window.inactive.handle.bg: flat solid
+window.inactive.handle.bg.color: #272730
+window.active.grip.bg: flat solid
+window.active.grip.bg.color: #3a3a46
+window.inactive.grip.bg: flat solid
+window.inactive.grip.bg.color: #32323e
 
-# Botões da barra de título (minimalistas, sombra neutra, hover com destaque)
-window.*.button.*.bg: flat solid
-window.active.button.*.bg.color: #1e1e24
-window.inactive.button.*.bg.color: #252d3e
-window.active.button.*.image.color: #eceff4
-window.inactive.button.*.image.color: #a0a0b0
-window.active.button.disabled.image.color: #6f7385
-window.inactive.button.disabled.image.color: #6f7385
-
-window.active.button.hover.bg.color: #2d2d37
+# Botoes da barra de titulo (unpressed/hover/pressed/disabled - chaves reais)
+window.active.button.unpressed.bg: flat solid
+window.active.button.unpressed.bg.color: #1e1e24
+window.active.button.unpressed.image.color: #eceff4
+window.active.button.hover.bg: flat solid
+window.active.button.hover.bg.color: #32323e
 window.active.button.hover.image.color: #35a854
-window.active.button.hover.bg.border.color: rgba(255,255,255,0.08)
 window.active.button.pressed.bg: flat solid
 window.active.button.pressed.bg.color: #35a854
 window.active.button.pressed.image.color: #0b1f14
-window.active.button.pressed.bg.border.color: #35a854
+window.active.button.disabled.bg: flat solid
+window.active.button.disabled.bg.color: #1e1e24
+window.active.button.disabled.image.color: #747488
 
-window.inactive.button.hover.bg.color: #2d2d37
+window.inactive.button.unpressed.bg: flat solid
+window.inactive.button.unpressed.bg.color: #272730
+window.inactive.button.unpressed.image.color: #a8a8b8
+window.inactive.button.hover.bg: flat solid
+window.inactive.button.hover.bg.color: #32323e
 window.inactive.button.hover.image.color: #eceff4
 window.inactive.button.pressed.bg: flat solid
-window.inactive.button.pressed.bg.color: #2d2d37
-window.inactive.button.pressed.image.color: #eceff4
+window.inactive.button.pressed.bg.color: #35a854
+window.inactive.button.pressed.image.color: #0b1f14
+window.inactive.button.disabled.bg: flat solid
+window.inactive.button.disabled.bg.color: #272730
+window.inactive.button.disabled.image.color: #747488
 
-# Menus (fundo #2d2d37, hover com destaque esmeralda)
+# Menus
 menu.items.bg: flat solid
-menu.items.bg.color: #2d2d37
+menu.items.bg.color: #272730
 menu.items.text.color: #eceff4
-menu.items.disabled.text.color: #6f7385
+menu.items.disabled.text.color: #747488
 menu.items.active.bg: flat solid
 menu.items.active.bg.color: #35a854
 menu.items.active.text.color: #0b1f14
+menu.items.active.disabled.text.color: #32323e
 menu.title.bg: flat solid
-menu.title.bg.color: #252d3e
-menu.title.text.color: #eceff4
-menu.border.color: rgba(255,255,255,0.08)
+menu.title.bg.color: #1e1e24
+menu.title.text.color: #35a854
+menu.title.text.justify: left
+menu.bullet.image.color: #eceff4
+menu.bullet.selected.image.color: #0b1f14
+menu.border.color: #3a3a46
 menu.border.width: 1
-menu.separator.color: rgba(255,255,255,0.08)
+menu.separator.color: #3a3a46
 menu.separator.width: 1
+menu.separator.padding.width: 4
+menu.separator.padding.height: 2
 menu.overlap: 0
 
-# OSD (popups da dock/menus)
+# OSD (popups e alternadores)
 osd.bg: flat solid
-osd.bg.color: #2d2d37
-osd.border.color: rgba(255,255,255,0.08)
+osd.bg.color: #272730
+osd.border.color: #3a3a46
 osd.border.width: 1
 osd.active.label.bg: parentrelative
 osd.active.label.text.color: #eceff4
 osd.inactive.label.bg: parentrelative
-osd.inactive.label.text.color: #a0a0b0
+osd.inactive.label.text.color: #a8a8b8
+osd.label.bg: parentrelative
+osd.label.text.color: #eceff4
 osd.hilight.bg: flat solid
 osd.hilight.bg.color: #35a854
 osd.unhilight.bg: flat solid
-osd.unhilight.bg.color: #2d2d37
+osd.unhilight.bg.color: #32323e
+osd.button.unpressed.bg: flat solid
+osd.button.unpressed.bg.color: #32323e
+osd.button.unpressed.text.color: #eceff4
+osd.button.pressed.bg: flat solid
+osd.button.pressed.bg.color: #35a854
+osd.button.pressed.text.color: #0b1f14
+osd.button.focused.bg: flat solid
+osd.button.focused.bg.color: #3db85f
+osd.button.focused.text.color: #0b1f14
 
-# Métricas (borda fina, padding respiro, alças 3 px)
+# Metricas minimalistas (bordas finas de 1 px)
 border.width: 1
-padding.width: 4
+padding.width: 5
 padding.height: 4
-window.handle.width: 3
+window.handle.width: 1
 window.client.padding.width: 0
 window.client.padding.height: 0
-*.justify: center

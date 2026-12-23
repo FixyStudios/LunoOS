@@ -1,62 +1,158 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <openbox_config xmlns="http://openbox.org/3.4/rc">
   <focus>
     <focusNew>yes</focusNew>
     <followMouse>no</followMouse>
   </focus>
+  <resistance>
+    <strength>10</strength>
+    <screen_edge_strength>20</screen_edge_strength>
+  </resistance>
   <placement>
     <policy>Smart</policy>
     <center>yes</center>
+    <monitor>Mouse</monitor>
   </placement>
   <theme>
     <name>LunoOS-Dark</name>
     <titleLayout>NLIMC</titleLayout>
-    <font>
+    <keepBorder>yes</keepBorder>
+    <animateIconify>no</animateIconify>
+    <font place="ActiveWindow">
       <name>Inter</name>
-      <size>11</size>
+      <size>10</size>
       <weight>normal</weight>
       <slant>normal</slant>
-      <pixelsize>11</pixelsize>
+    </font>
+    <font place="InactiveWindow">
+      <name>Inter</name>
+      <size>10</size>
+      <weight>normal</weight>
+      <slant>normal</slant>
+    </font>
+    <font place="MenuHeader">
+      <name>Inter</name>
+      <size>10</size>
+      <weight>bold</weight>
+      <slant>normal</slant>
+    </font>
+    <font place="MenuItem">
+      <name>Inter</name>
+      <size>10</size>
+      <weight>normal</weight>
+      <slant>normal</slant>
+    </font>
+    <font place="ActiveOnScreenDisplay">
+      <name>Inter</name>
+      <size>10</size>
+      <weight>normal</weight>
+      <slant>normal</slant>
+    </font>
+    <font place="InactiveOnScreenDisplay">
+      <name>Inter</name>
+      <size>10</size>
+      <weight>normal</weight>
+      <slant>normal</slant>
     </font>
   </theme>
   <desktops>
     <number>1</number>
     <popupTime>0</popupTime>
   </desktops>
-  <margins><bottom>78</bottom></margins>
+  <resize>
+    <drawContents>yes</drawContents>
+  </resize>
+  <margins>
+    <top>0</top>
+    <left>0</left>
+    <right>0</right>
+    <bottom>78</bottom>
+  </margins>
+  <dock>
+    <position>Bottom</position>
+    <stacking>Above</stacking>
+  </dock>
   <keyboard>
-    <keybind key="A-F4"><action name="Close"/></keybind>
-    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+    <keybind key="A-F4">
+      <action name="Close" />
+    </keybind>
+    <keybind key="A-Tab">
+      <action name="NextWindow" />
+    </keybind>
     <keybind key="W-Return">
-      <action name="Execute"><command>luno-terminal</command></action>
+      <action name="Execute">
+        <command>luno-terminal</command>
+      </action>
     </keybind>
     <keybind key="W-e">
-      <action name="Execute"><command>luno-files</command></action>
+      <action name="Execute">
+        <command>luno-files</command>
+      </action>
     </keybind>
     <keybind key="C-S-Escape">
-      <action name="Execute"><command>luno-tasks</command></action>
+      <action name="Execute">
+        <command>luno-tasks</command>
+      </action>
+    </keybind>
+    <keybind key="W-space">
+      <action name="Execute">
+        <command>luno-ponteiro --menu</command>
+      </action>
     </keybind>
   </keyboard>
   <mouse>
     <context name="Frame">
-      <mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>
-      <mousebind button="A-Right" action="Drag"><action name="Resize"/></mousebind>
+      <mousebind button="A-Left" action="Drag">
+        <action name="Move" />
+      </mousebind>
+      <mousebind button="A-Right" action="Drag">
+        <action name="Resize" />
+      </mousebind>
     </context>
     <context name="Titlebar">
-      <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
-      <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
+      <mousebind button="Left" action="Drag">
+        <action name="Move" />
+      </mousebind>
+      <mousebind button="Left" action="DoubleClick">
+        <action name="ToggleMaximize" />
+      </mousebind>
     </context>
     <context name="Client">
-      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Press">
+        <action name="Focus" />
+        <action name="Raise" />
+      </mousebind>
     </context>
     <context name="Close">
-      <mousebind button="Left" action="Click"><action name="Close"/></mousebind>
+      <mousebind button="Left" action="Click">
+        <action name="Close" />
+      </mousebind>
     </context>
     <context name="Maximize">
-      <mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>
+      <mousebind button="Left" action="Click">
+        <action name="ToggleMaximize" />
+      </mousebind>
     </context>
     <context name="Iconify">
-      <mousebind button="Left" action="Click"><action name="Iconify"/></mousebind>
+      <mousebind button="Left" action="Click">
+        <action name="Iconify" />
+      </mousebind>
+    </context>
+    <context name="Desktop">
+      <mousebind button="Right" action="Click">
+        <action name="ShowMenu">
+          <menu>root-menu</menu>
+        </action>
+      </mousebind>
     </context>
   </mouse>
+  <menu>
+    <file>/etc/xdg/openbox/menu.xml</file>
+    <hideDelay>200</hideDelay>
+    <middle>no</middle>
+    <submenuShowDelay>150</submenuShowDelay>
+    <showIcons>yes</showIcons>
+    <manageDesktops>no</manageDesktops>
+  </menu>
+  <applications />
 </openbox_config>

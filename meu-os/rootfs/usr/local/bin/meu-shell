@@ -14,34 +14,38 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 sys.path.insert(0, "/usr/local/lib/lunoos")
-from luno_comum import estilo, revelador
+from luno_comum import estilo, revelador, aplicar_css
 
 CSS = b"""
-window { background-color: #1e1e24; color: #eceff4; font-family: Inter, Cantarell, sans-serif; }
-#hora { font-size: 112px; font-weight: 800; color: #eceff4; letter-spacing: -2px; }
-#data { font-size: 22px; color: #a0a0b0; }
+window { background-color: #1e1e24; color: #eceff4; font-family: "Inter", "Noto Sans", sans-serif; }
+#hora { font-size: 104px; font-weight: bold; color: #eceff4; letter-spacing: -1px; }
+#data { font-size: 20px; color: #a8a8b8; }
 #dock {
-    background-color: rgba(37, 45, 62, 0.72);
-    padding: 10px 18px; border-radius: 26px;
-    border: 1px solid rgba(255,255,255,0.08);
-    box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+    background-color: #272730;
+    padding: 8px 14px; border-radius: 14px;
+    border: 1px solid #3a3a46; box-shadow: none;
 }
 #dock button {
-    background: #2d2d37; color: #eceff4; border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 16px; padding: 10px 14px; box-shadow: none; text-shadow: none;
-    transition: all 160ms ease;
+    background-color: transparent; color: #eceff4;
+    border: 1px solid transparent; border-radius: 8px;
+    padding: 6px 8px; box-shadow: none; text-shadow: none;
 }
-#dock button:hover { background: #35a854; color: #0b1f14; border-color: #35a854; }
+#dock button:hover { background-color: #32323e; border-color: transparent; }
 #dock button:focus { border-color: #35a854; }
-#dock button.ativo { border-color: #35a854; background: #35a854; color: #0b1f14; }
-#dock button.confirmar { background: #35a854; color: #0b1f14; border-color: #35a854; }
-#dock button.sistema { background: #252d3e; }
-#dock button.sistema:hover { background: #35a854; color: #0b1f14; }
-#badge {
-    background: #2d2d37; color: #eceff4; border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600;
+#dock button.ativo {
+    background-color: #32323e; border-color: transparent;
+    box-shadow: inset 0 -2px #35a854;
 }
-#indicador { color: #35a854; font-size: 10px; margin-top: -4px; }
+#dock button.confirmar { background-color: #35a854; color: #0b1f14; border-color: #35a854; }
+#dock button.confirmar:hover { background-color: #3db85f; color: #0b1f14; border-color: #3db85f; }
+#dock button.sistema { background-color: transparent; }
+#dock button.sistema:hover { background-color: #32323e; }
+#badge {
+    background-color: #272730; color: #eceff4;
+    border: 1px solid #3a3a46; border-radius: 8px;
+    padding: 6px 12px; font-size: 12px;
+}
+separator { background-color: #3a3a46; }
 """
 
 DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
@@ -57,7 +61,7 @@ DOCK_APPS = (
     ("Tarefas", "applications-task-manager", ["luno-tasks"]),
 )
 
-# Nomes de ícones por tema (Adwaita/Papirus): usa o primeiro disponível.
+# Nomes de ícones para Papirus-Dark (vetoriais): usa o primeiro disponível.
 ICONES_FALLBACK = {
     "system-file-manager": (
         "system-file-manager", "system-file-manager-symbolic", "folder",
@@ -77,7 +81,7 @@ ICONES_FALLBACK = {
         "utilities-system-monitor-symbolic", "view-list-symbolic",
         "task-due-symbolic",
     ),
-    "view-grid": ("view-grid", "view-grid-symbolic", "view-app-grid-symbolic"),
+    "view-grid": ("view-grid", "applications-all", "view-app-grid-symbolic"),
     "network-wireless": ("network-wireless", "network-wireless-symbolic"),
     "audio-volume-high": ("audio-volume-high", "audio-volume-high-symbolic"),
     "audio-volume-low": ("audio-volume-low", "audio-volume-low-symbolic"),
@@ -109,7 +113,7 @@ def saida(*cmd):
 
 def abrir(*cmd):
     try:
-        processo = subprocess.Popen(cmd)
+        processo = subprocess.Popen(cmd, start_new_session=True)
     except OSError as erro:
         print(f"Falha ao abrir {cmd[0]}: {erro}", flush=True)
         return
@@ -192,17 +196,18 @@ class Shell(Gtk.Window):
         self.botao_confirmar(dock, "Desligar", "poweroff")
 
         self.fundo_mtime = None
-        self.fundo = {"cores": ["#1b1730", "#46306e"]}
+        self.fundo = {"cores": ["#1e1e24", "#272730"]}
+        self._indicadores_em_voo = False
         self.imagem, self.escalada = None, None
         self.set_app_paintable(True)
         self.connect("draw", self.pintar)
         self.ver_fundo()
-        GLib.timeout_add_seconds(1, self.ver_fundo)
+        GLib.timeout_add_seconds(2, self.ver_fundo)
         self.ajustar()
         self.atualizar_relogio()
         self.atualizar_indicadores()
         GLib.timeout_add_seconds(1, self.atualizar_relogio)
-        GLib.timeout_add_seconds(2, self.atualizar_indicadores)
+        GLib.timeout_add_seconds(5, self.atualizar_indicadores)
 
     def ver_fundo(self):
         arq = os.path.expanduser("~/.config/luno/aparencia.json")
@@ -230,10 +235,14 @@ class Shell(Gtk.Window):
     def pintar(self, _, c):
         w, h = self.get_allocated_width(), self.get_allocated_height()
         grad = cairo.LinearGradient(0, 0, w, h)
-        for i, hexa in enumerate(self.fundo.get("cores", ["#1b1730", "#1b1730"])):
+        cores = self.fundo.get("cores")
+        if not isinstance(cores, list) or not cores:
+            cores = ["#1e1e24", "#272730"]
+        for i, hexa in enumerate(cores):
             cor = Gdk.RGBA()
-            cor.parse(hexa)
-            grad.add_color_stop_rgb(i, cor.red, cor.green, cor.blue)
+            if cor.parse(str(hexa)):
+                pos = i / max(len(cores) - 1, 1)
+                grad.add_color_stop_rgb(pos, cor.red, cor.green, cor.blue)
         c.set_source(grad)
         c.paint()
         if self.imagem:
@@ -246,7 +255,8 @@ class Shell(Gtk.Window):
             Gdk.cairo_set_source_pixbuf(c, pix, (w - pix.get_width()) / 2,
                                         (h - pix.get_height()) / 2)
             c.paint()
-        return False
+        # True impede o handler padrão do GtkWindow de apagar o nosso degradê/imagem.
+        return True
 
     def atalho(self, caixa, nome, icone, cmd):
         """Atalho fixo da dock: ícone em cima e o nome do aplicativo."""
@@ -328,23 +338,61 @@ class Shell(Gtk.Window):
             f"{DIAS[agora.tm_wday]}, {agora.tm_mday} de {MESES[agora.tm_mon - 1]} de {agora.tm_year}")
         return True
 
+    def _apps_ativos(self):
+        """Varre /proc uma única vez (sem chamar pgrep 5 vezes por ciclo)."""
+        nomes = list(self.botoes)
+        encontrados = set()
+        for entrada in os.listdir("/proc"):
+            if not entrada.isdigit() or int(entrada) == os.getpid():
+                continue
+            try:
+                with open(f"/proc/{entrada}/cmdline", "rb") as f:
+                    args = f.read(2048).decode("utf-8", "ignore").split("\x00")
+            except OSError:
+                continue
+            bases = {os.path.basename(a) for a in args[:3] if a}
+            for nome in nomes:
+                if nome in bases:
+                    encontrados.add(nome)
+        return encontrados
+
     def atualizar_indicadores(self):
-        """Marca na dock os aplicativos que estão em execução."""
+        """Marca na dock os aplicativos em execução sem acumular threads."""
+        if self._indicadores_em_voo:
+            return True
+        self._indicadores_em_voo = True
+
         def trabalho():
-            ativos = {nome: app_rodando(nome) for nome in self.botoes}
+            ativos = self._apps_ativos()
             rede, som = estado_rede(), estado_som()
-            return ativos, f"{rede}   |   {som}"
+            return ativos, f"{rede}  |  {som}"
+
         def aplicar(res):
+            self._indicadores_em_voo = False
+            if not isinstance(res, tuple) or len(res) != 2:
+                return False
             ativos, txt = res
             for nome, b in self.botoes.items():
                 ctx = b.get_style_context()
-                if ativos.get(nome):
+                if nome in ativos:
                     ctx.add_class("ativo")
                 else:
                     ctx.remove_class("ativo")
             self.badge.set_text(txt)
             return False
-        self._fundo(trabalho, aplicar)
+
+        def trabalho_seguro():
+            try:
+                return trabalho()
+            except Exception as e:
+                print(f"Falha ao atualizar indicadores: {e}", flush=True)
+                return ({}, "Rede/Som indisponível")
+
+        def alvo():
+            resultado = trabalho_seguro()
+            GLib.idle_add(aplicar, resultado)
+
+        threading.Thread(target=alvo, daemon=True).start()
         return True
 
     def _fundo(self, trabalho, aplicar):
@@ -360,11 +408,8 @@ class Shell(Gtk.Window):
 def main():
     GLib.set_prgname("meu-shell")
     estilo("meu-shell")
-    estilo_provider = Gtk.CssProvider()
-    estilo_provider.load_from_data(CSS)
-    Gtk.StyleContext.add_provider_for_screen(
-        Gdk.Screen.get_default(), estilo_provider,
-        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    aplicar_css(CSS, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 201,
+                fallback=b"window { background-color: #1e1e24; }")
     Shell().show_all()
     Gtk.main()
 

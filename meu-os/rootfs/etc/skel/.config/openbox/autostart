@@ -1,65 +1,99 @@
-# Se houver monitor externo, desliga a tela interna do notebook.
-# Mude para 0 se quiser usar as duas telas.
+#!/bin/sh
+# LunoOS - autostart do Openbox (executado de forma síncrona por "sh autostart"
+# dentro do openbox-autostart). Por isso NENHUM comando externo roda em primeiro
+# plano no shell principal: tudo roda em subshells em background (&) e com saída
+# de erro redirecionada para /tmp/luno-session.log.
+
+LOG=/tmp/luno-session.log
 SOMENTE_EXTERNA=1
 
-if [ "$SOMENTE_EXTERNA" = 1 ]; then
-    externa=$(xrandr --query | awk '$2=="connected" && $1 !~ /^(eDP|LVDS)/ {print $1; exit}')
-    if [ -n "$externa" ]; then
-        xrandr --output "$externa" --auto --primary
-        for interna in $(xrandr --query | awk '$2=="connected" && $1 ~ /^(eDP|LVDS)/ {print $1}'); do
-            xrandr --output "$interna" --off
-        done
-    fi
-fi
-
-xsetroot -solid '#1b1730' -cursor_name left_ptr
-xset s off -dpms
-mkdir -p "$HOME/Documentos" "$HOME/Downloads" "$HOME/Imagens"
-
-# Ambiente da sessão para programas externos (D-Bus, permissões e PATH).
+# Garante PATH completo (incluindo /usr/local/sbin) para todos os filhos.
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:/usr/games"
 export DISPLAY="${DISPLAY:-}"
 export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
-export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/games:/sbin:/usr/sbin"
 
-if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null 2>&1; then
-    eval "$(dbus-launch --sh-syntax)"
-fi
-if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-    dbus-update-activation-environment --systemd --all 2>/dev/null \
-        || dbus-update-activation-environment --all 2>/dev/null || true
-fi
+# Garante que o arquivo de log existe e é gravável (apenas built-in do shell).
+: >> "$LOG" 2>/dev/null || LOG=/dev/null
+echo "=== Sessão LunoOS iniciando ===" >> "$LOG" 2>&1
 
-# Agente Polkit leve para diálogos de permissão (instalar apps, montar, etc.)
-if command -v lxpolkit >/dev/null 2>&1; then
-    lxpolkit >/dev/null 2>&1 &
-elif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then
-    polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
-fi
+# 1) Monitores, cursor, teclado numérico/luzes e pastas do usuário (background).
+(
+    if [ "$SOMENTE_EXTERNA" = "1" ]; then
+        externa=$(xrandr --query | awk '$2=="connected" && $1 !~ /^(eDP|LVDS)/ {print $1; exit}')
+        if [ -n "$externa" ]; then
+            xrandr --output "$externa" --auto --primary || true
+            for interna in $(xrandr --query | awk '$2=="connected" && $1 ~ /^(eDP|LVDS)/ {print $1}'); do
+                xrandr --output "$interna" --off || true
+            done
+        fi
+    fi
+    xsetroot -solid '#1e1e24' -cursor_name left_ptr || true
+    xset s off -dpms || true
+    mkdir -p "$HOME/Documentos" "$HOME/Downloads" "$HOME/Imagens" || true
+) >> "$LOG" 2>&1 &
 
-# Otimiza a sessão conforme a RAM (modo lite em <= 2048 MB) antes do compositor.
-if [ -x /usr/local/sbin/luno-otimizar-sessao ]; then
-    /usr/local/sbin/luno-otimizar-sessao >/dev/null 2>&1 &
+# 2) Ambiente D-Bus e exportação para serviços systemd (background).
+#    Quando o dbus-user-session do Debian já criou /run/user/.../bus, o endereço
+#    é derivado com teste de shell embutido ([ -S ]), sem gastar processo extra.
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] \
+        && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+    export DBUS_SESSION_BUS_ADDRESS
 fi
-# Guarda memória extra em RAM muito baixa (<= 1536 MB).
-if [ -x /usr/local/sbin/luno-lowram-guard ]; then
-    /usr/local/sbin/luno-lowram-guard >/dev/null 2>&1 &
-fi
+(
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null 2>&1; then
+        eval "$(dbus-launch --sh-syntax)" || true
+    fi
+    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+        dbus-update-activation-environment --systemd --all || \
+            dbus-update-activation-environment --all || true
+    fi
+) >> "$LOG" 2>&1 &
 
-# Compositor (só sobe se as animações estiverem ligadas)
-python3 /usr/local/lib/lunoos/luno_efeitos.py &
+# 3) Agente Polkit leve para diálogos de permissão (background).
+(
+    if command -v lxpolkit >/dev/null 2>&1; then
+        lxpolkit
+    elif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then
+        polkit-gnome-authentication-agent-1
+    fi
+) >> "$LOG" 2>&1 &
 
-# Ponteiro: localizador, cantos ativos, menu e controles
+# 4) Otimização de RAM (Modo Lite <= 2 GB) e guarda <= 1.5 GB em sequência única.
+#    Como rodam no MESMO subshell sequencialmente, não há corrida com o picom.
+#    Invocados via "sh" para funcionar mesmo se o modo do arquivo no git for 644;
+#    o build.sh também aplica chmod 755 neles.
+(
+    if [ -f /usr/local/sbin/luno-otimizar-sessao ]; then
+        sh /usr/local/sbin/luno-otimizar-sessao || true
+    else
+        python3 /usr/local/lib/lunoos/luno_efeitos.py || true
+    fi
+    if [ -f /usr/local/sbin/luno-lowram-guard ]; then
+        sh /usr/local/sbin/luno-lowram-guard || true
+    fi
+) >> "$LOG" 2>&1 &
+
+# 5) Ponteiro / Menu Iniciar: watchdog com backoff para não criar loop de crash
+#    caso algum dia um erro inesperado derrube o app. Subshell em background.
 (
     while true; do
-        /usr/local/bin/luno-ponteiro >> "$HOME/.luno-ponteiro.log" 2>&1
-        sleep 1
+        /usr/local/bin/luno-ponteiro
+        rc=$?
+        echo "[autostart] luno-ponteiro saiu (código $rc); nova tentativa em 3s" >&2
+        sleep 3
     done
-) &
+) >> "$LOG" 2>&1 &
 
-# O shell reinicia sozinho se fechar ou travar
+# 6) Shell (papel de parede + dock): watchdog em background com backoff.
 (
     while true; do
-        /usr/local/bin/meu-shell >> "$HOME/.meu-shell.log" 2>&1
-        sleep 1
+        /usr/local/bin/meu-shell
+        rc=$?
+        echo "[autostart] meu-shell saiu (código $rc); nova tentativa em 3s" >&2
+        sleep 3
     done
-) &
+) >> "$LOG" 2>&1 &
+
+# Retorno imediato: o openbox-autostart segue livre para o restante da sessão.
+exit 0

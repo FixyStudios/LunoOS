@@ -24,11 +24,11 @@ from gi.repository import WebKit2
 
 sys.path.insert(0, "/usr/local/lib/lunoos")
 try:
-    from luno_comum import estilo
+    from luno_comum import estilo, aplicar_css
 except ImportError:
     sys.path.insert(0, os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib", "lunoos"))
-    from luno_comum import estilo
+    from luno_comum import estilo, aplicar_css
 
 HOME = os.path.expanduser("~")
 ARQ_BROWSER = os.path.join(HOME, ".config", "luno", "browser.json")
@@ -41,6 +41,19 @@ MAX_HISTORICO = 500
 ZOOM_MIN = 0.25
 ZOOM_MAX = 5.0
 PASSO_ZOOM = 0.1
+LIMITE_LITE_RAM_MB = 2048
+
+
+def _modo_lite_ram():
+    """Detecta automaticamente PCs com até 2 GB de RAM (Modo Lite)."""
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            for linha in f:
+                if linha.startswith("MemTotal:"):
+                    return (int(linha.split()[1]) // 1024) <= LIMITE_LITE_RAM_MB
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
 
 ESQUEMAS_DIRETOS = ("http://", "https://", "file://", "about:", "data:")
 
@@ -137,101 +150,98 @@ _FILTRO_ANUNCIOS = None
 _FILTRO_TENTADO = False
 
 CSS_BROWSER = b"""
-.barra-abas { background-color: #2a2447; border-bottom: 1px solid #4a4079; padding: 0 6px; }
-.aba { background-color: #241f3d; border: 1px solid transparent; border-bottom: none;
+.barra-abas { background-color: #272730; border-bottom: 1px solid #3a3a46; padding: 0 6px; }
+.aba { background-color: #272730; border: 1px solid transparent; border-bottom: none;
        border-radius: 8px 8px 0 0; margin: 5px 2px 0 2px; padding: 0 2px; }
-.aba.ativa { background-color: #1b1730; border-color: #4a4079;
-             box-shadow: inset 0 2px #f2b134; }
+.aba.ativa { background-color: #1e1e24; border-color: #3a3a46;
+             box-shadow: inset 0 2px #35a854; }
 .aba button { background: transparent; border: none; box-shadow: none; text-shadow: none;
               transition: none; }
 .aba button.titulo-aba { min-height: 28px; padding: 4px 8px; font-size: 12px;
-                         font-weight: 600; color: #b9b2d6; }
-.aba.ativa button.titulo-aba { color: #edeaf6; }
+                         font-weight: 600; color: #a8a8b8; }
+.aba.ativa button.titulo-aba { color: #eceff4; }
 .aba button.fechar-aba { min-height: 22px; min-width: 22px; padding: 0 4px; margin: 0;
-                         border-radius: 6px; color: #b9b2d6; font-size: 14px;
+                         border-radius: 6px; color: #a8a8b8; font-size: 14px;
                          font-weight: 700; }
-.aba button.fechar-aba:hover { background-color: #4a4079; color: #edeaf6; }
+.aba button.fechar-aba:hover { background-color: #3a3a46; color: #eceff4; }
 button.nova-aba { min-height: 28px; min-width: 28px; padding: 2px 8px;
                   margin: 5px 4px 4px 4px; border-radius: 8px; font-size: 16px;
                   font-weight: 700; }
-.barra-navegacao { background-color: #251f42; border-bottom: 1px solid #4a4079;
+.barra-navegacao { background-color: #272730; border-bottom: 1px solid #3a3a46;
                    padding: 6px 8px; }
 .barra-navegacao button { min-height: 34px; min-width: 34px; padding: 4px 8px;
                           border-radius: 8px; font-size: 14px; font-weight: 600;
                           background: transparent; border: 1px solid transparent; }
-.barra-navegacao button:hover { background-color: #3a3261; border-color: #4a4079; }
-.barra-navegacao button:disabled { color: #6c6490; }
+.barra-navegacao button:hover { background-color: #32323e; border-color: #3a3a46; }
+.barra-navegacao button:disabled { color: #747488; }
 #entrada-url { font-size: 13px; padding: 7px 12px; border-radius: 18px;
-               background-color: #1b1730; }
-#entrada-url:focus { border-color: #f2b134; }
-#botao-favorito { color: #b9b2d6; font-size: 18px; padding: 2px 6px; }
-#botao-favorito.favorito-ativo { color: #f2b134; }
-.barra-favoritos { background-color: #241f3d; border-bottom: 1px solid #4a4079;
+               background-color: #1e1e24; }
+#entrada-url:focus { border-color: #35a854; }
+#botao-favorito { color: #a8a8b8; font-size: 18px; padding: 2px 6px; }
+#botao-favorito.favorito-ativo { color: #35a854; }
+.barra-favoritos { background-color: #272730; border-bottom: 1px solid #3a3a46;
                    padding: 4px 8px; }
 .barra-favoritos button { min-height: 26px; padding: 2px 10px; border-radius: 8px;
-                          font-size: 12px; font-weight: 500; background-color: #2f2851; }
-.barra-favoritos label.vazio { color: #8d85b3; font-size: 11px; }
+                          font-size: 12px; font-weight: 500; background-color: #32323e; }
+.barra-favoritos label.vazio { color: #747488; font-size: 11px; }
 progressbar.progresso-fino { min-height: 3px; border: none; background: transparent; }
 progressbar.progresso-fino trough { min-height: 3px; border: none; border-radius: 0;
                                     background-color: transparent; }
 progressbar.progresso-fino progress { min-height: 3px; border-radius: 0;
-                                      background-color: #f2b134; }
-.barra-download { background-color: #241f3d; border-top: 1px solid #4a4079;
+                                      background-color: #35a854; }
+.barra-download { background-color: #272730; border-top: 1px solid #3a3a46;
                   padding: 6px 10px; }
 .barra-download button { min-height: 28px; padding: 3px 10px; font-size: 12px;
                          border-radius: 8px; }
-.barra-download label { font-size: 12px; color: #edeaf6; }
+.barra-download label { font-size: 12px; color: #eceff4; }
 .barra-download progressbar { min-height: 6px; border: none; }
 .barra-download progressbar trough { min-height: 6px; border: none; border-radius: 4px; }
 .barra-download progressbar progress { min-height: 6px; border-radius: 4px;
-                                       background-color: #f2b134; }
+                                       background-color: #35a854; }
 #botao-escudo { min-height: 34px; min-width: 42px; padding: 3px 8px; border-radius: 8px;
-                background: transparent; border: 1px solid transparent; color: #b9b2d6;
+                background: transparent; border: 1px solid transparent; color: #a8a8b8;
                 font-size: 12px; font-weight: 700; }
-#botao-escudo:hover { background-color: #3a3261; border-color: #4a4079; }
-#botao-escudo.bloqueio-ativo { color: #f2b134; }
-#botao-escudo.bloqueio-desativado { color: #6c6490; }
+#botao-escudo:hover { background-color: #32323e; border-color: #3a3a46; }
+#botao-escudo.bloqueio-ativo { color: #35a854; }
+#botao-escudo.bloqueio-desativado { color: #747488; }
 #botao-menu { min-height: 34px; min-width: 34px; padding: 2px 8px; border-radius: 8px;
               background: transparent; border: 1px solid transparent; font-size: 18px;
               font-weight: 700; }
-#botao-menu:hover { background-color: #3a3261; border-color: #4a4079; }
-.selo-anonimo { background-color: #f2b134; color: #1b1730; border-radius: 999px;
+#botao-menu:hover { background-color: #32323e; border-color: #3a3a46; }
+.selo-anonimo { background-color: #35a854; color: #1e1e24; border-radius: 999px;
                 padding: 2px 10px; margin: 6px 4px 0 4px; font-size: 11px;
                 font-weight: 800; }
-popover { background-color: #241f3d; color: #edeaf6; border: 1px solid #4a4079;
+popover { background-color: #272730; color: #eceff4; border: 1px solid #3a3a46;
           border-radius: 12px; }
 popover box { background-color: transparent; }
-popover label { color: #edeaf6; font-size: 12px; }
-popover .titulo-popover { color: #f2b134; font-weight: 700; font-size: 13px; }
-popover .detalhe-popover { color: #b9b2d6; font-size: 12px; }
+popover label { color: #eceff4; font-size: 12px; }
+popover .titulo-popover { color: #35a854; font-weight: 700; font-size: 13px; }
+popover .detalhe-popover { color: #a8a8b8; font-size: 12px; }
 popover .item-menu { min-height: 32px; padding: 4px 10px; border-radius: 8px;
                      background: transparent; border: none; box-shadow: none; }
-popover .item-menu:hover { background-color: #3a3261; }
-popover .item-menu label { font-size: 12px; font-weight: 500; color: #edeaf6; }
-popover .item-menu label.atalho-menu { color: #8d85b3; font-size: 11px; }
-popover separator { background-color: #4a4079; min-height: 1px; }
-.dialogo-historico { background-color: #1b1730; color: #edeaf6; }
-.dialogo-historico list { background-color: #241f3d; color: #edeaf6; }
-.dialogo-historico list row { padding: 8px 10px; border-bottom: 1px solid #3a3261; }
-.dialogo-historico list row:hover { background-color: #3a3261; }
-.dialogo-historico row:selected { background-color: #f2b134; color: #1b1730; }
-.dialogo-historico .cabecalho-historico { color: #f2b134; font-size: 15px;
+popover .item-menu:hover { background-color: #32323e; }
+popover .item-menu label { font-size: 12px; font-weight: 500; color: #eceff4; }
+popover .item-menu label.atalho-menu { color: #747488; font-size: 11px; }
+popover separator { background-color: #3a3a46; min-height: 1px; }
+.dialogo-historico { background-color: #1e1e24; color: #eceff4; }
+.dialogo-historico list { background-color: #272730; color: #eceff4; }
+.dialogo-historico list row { padding: 8px 10px; border-bottom: 1px solid #32323e; }
+.dialogo-historico list row:hover { background-color: #32323e; }
+.dialogo-historico row:selected { background-color: #35a854; color: #1e1e24; }
+.dialogo-historico .cabecalho-historico { color: #35a854; font-size: 15px;
                                          font-weight: 700; }
-.dialogo-historico .titulo-historico { color: #edeaf6; font-size: 13px;
+.dialogo-historico .titulo-historico { color: #eceff4; font-size: 13px;
                                        font-weight: 600; }
-.dialogo-historico .url-historico { color: #b9b2d6; font-size: 11px; }
-.dialogo-historico .historico-vazio { color: #8d85b3; font-size: 13px; }
-.dialogo-historico list row:selected label { color: #1b1730; }
+.dialogo-historico .url-historico { color: #a8a8b8; font-size: 11px; }
+.dialogo-historico .historico-vazio { color: #747488; font-size: 13px; }
+.dialogo-historico list row:selected label { color: #1e1e24; }
 """
 
 
 def preparar_estilo():
     estilo("luno-browser")
-    provedor = Gtk.CssProvider()
-    provedor.load_from_data(CSS_BROWSER)
-    Gtk.StyleContext.add_provider_for_screen(
-        Gdk.Screen.get_default(), provedor,
-        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+    aplicar_css(CSS_BROWSER, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 201,
+                fallback=b"window { background-color: #1e1e24; color: #eceff4; }")
 
 
 def _parece_endereco(texto):
@@ -732,24 +742,24 @@ def pagina_inicial_html(favoritos):
     return (
         '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
         '<title>Luno Browser</title><style>'
-        'html,body{margin:0;height:100%;background:#1b1730;color:#edeaf6;'
-        'font-family:Cantarell,"DejaVu Sans",sans-serif;}'
+        'html,body{margin:0;height:100%;background:#1e1e24;color:#eceff4;'
+        'font-family:"Inter","DejaVu Sans",sans-serif;}'
         'main{max-width:760px;margin:0 auto;padding:72px 28px;}'
         'h1{font-size:54px;margin:0 0 8px;letter-spacing:-2px;}'
-        'h1 span{color:#f2b134;}'
-        'p{color:#b9b2d6;font-size:16px;line-height:1.5;}'
+        'h1 span{color:#35a854;}'
+        'p{color:#a8a8b8;font-size:16px;line-height:1.5;}'
         'form{display:flex;gap:10px;margin:28px 0 42px;}'
-        'input{flex:1;background:#241f3d;color:#edeaf6;border:1px solid #4a4079;'
+        'input{flex:1;background:#272730;color:#eceff4;border:1px solid #3a3a46;'
         'border-radius:12px;padding:14px 16px;font-size:15px;outline:none;}'
-        'input:focus{border-color:#f2b134;}'
-        'button{background:#f2b134;color:#1b1730;border:0;border-radius:12px;'
+        'input:focus{border-color:#35a854;}'
+        'button{background:#35a854;color:#1e1e24;border:0;border-radius:12px;'
         'padding:14px 22px;font-weight:700;font-size:15px;cursor:pointer;}'
-        'h2{font-size:15px;text-transform:uppercase;letter-spacing:1px;color:#f2b134;}'
+        'h2{font-size:15px;text-transform:uppercase;letter-spacing:1px;color:#35a854;}'
         'ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;}'
-        'li a{display:block;background:#2a2447;color:#edeaf6;text-decoration:none;'
-        'border:1px solid #4a4079;border-radius:10px;padding:10px 14px;font-size:14px;}'
-        'li a:hover{border-color:#f2b134;color:#f2b134;}'
-        '.vazio{font-size:14px;color:#8d85b3;}'
+        'li a{display:block;background:#272730;color:#eceff4;text-decoration:none;'
+        'border:1px solid #3a3a46;border-radius:10px;padding:10px 14px;font-size:14px;}'
+        'li a:hover{border-color:#35a854;color:#35a854;}'
+        '.vazio{font-size:14px;color:#747488;}'
         '</style></head><body><main>'
         '<h1>Luno <span>Browser</span></h1>'
         '<p>Digite um endereço ou pesquise no DuckDuckGo pela barra acima.</p>'
@@ -880,23 +890,25 @@ class Aba:
 
     def _configurar_view(self):
         ajustes = self.view.get_settings()
+        low_ram = _modo_lite_ram()
         if ajustes is not None:
             for nome, valor in (
                 ("enable-javascript", True),
                 ("enable-javascript-markup", True),
                 ("enable-html5-local-storage", True),
                 ("enable-html5-database", True),
-                ("enable-page-cache", True),
+                # Modo Lite (<= 2 GB): desliga page-cache e recursos pesados de GPU.
+                ("enable-page-cache", not low_ram),
                 ("enable-webaudio", True),
-                ("enable-webgl", True),
-                ("enable-accelerated-2d-canvas", True),
-                ("enable-2d-canvas-acceleration", True),
+                ("enable-webgl", not low_ram),
+                ("enable-accelerated-2d-canvas", not low_ram),
+                ("enable-2d-canvas-acceleration", not low_ram),
                 ("enable-media", True),
                 ("enable-mediasource", True),
                 ("enable-media-stream", True),
                 ("enable-media-capabilities", True),
                 ("enable-webrtc", True),
-                ("enable-smooth-scrolling", True),
+                ("enable-smooth-scrolling", not low_ram),
                 ("enable-fullscreen", True),
                 ("enable-encrypted-media", True),
                 ("enable-developer-extras", True),
@@ -908,8 +920,11 @@ class Aba:
                 except (TypeError, ValueError, GLib.Error):
                     pass
             try:
-                ajustes.set_hardware_acceleration_policy(
-                    WebKit2.HardwareAccelerationPolicy.ALWAYS)
+                # ALWAYS forçava GPU mesmo em hardware modesto; ON_DEMAND no normal
+                # e NEVER no Modo Lite reduzem RAM e risco de travamento.
+                policy = (WebKit2.HardwareAccelerationPolicy.NEVER if low_ram
+                          else WebKit2.HardwareAccelerationPolicy.ON_DEMAND)
+                ajustes.set_hardware_acceleration_policy(policy)
             except Exception:
                 pass
             try:
@@ -1433,7 +1448,11 @@ class Navegador(Gtk.Window):
             except Exception:
                 pass
             try:
-                self.contexto.set_cache_model(WebKit2.CacheModel.WEB_BROWSER)
+                # DOCUMENT_VIEWER reduz drasticamente o cache de páginas/memória
+                # em máquinas com <= 2 GB de RAM; WEB_BROWSER no modo normal.
+                model = (WebKit2.CacheModel.DOCUMENT_VIEWER if _modo_lite_ram()
+                         else WebKit2.CacheModel.WEB_BROWSER)
+                self.contexto.set_cache_model(model)
             except Exception:
                 pass
             self._id_download = self.contexto.connect(

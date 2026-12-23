@@ -15,7 +15,7 @@ except ValueError:  # Compatibilidade com gir1.2-gtksource-3.0
 from gi.repository import Gdk, GLib, Gtk, GtkSource, Pango
 
 sys.path.insert(0, "/usr/local/lib/lunoos")
-from luno_comum import estilo, aviso
+from luno_comum import estilo, aviso, aplicar_css
 import luno_efeitos
 
 LINGUAGENS_EXT = {
@@ -236,10 +236,8 @@ class Editor(Gtk.Window):
     def __init__(self, arquivos_iniciais=None):
         super().__init__(title="Luno Edit", default_width=1024, default_height=680)
         estilo("luno-edit")
-        provider = Gtk.CssProvider()
-        provider.load_from_data(CSS_EDIT)
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        aplicar_css(CSS_EDIT, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+                    fallback=b"window { background-color: #1e1e24; color: #eceff4; }")
 
         self.abas_lista = []
         self.busca_visivel = False
