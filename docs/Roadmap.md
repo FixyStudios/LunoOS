@@ -1,7 +1,7 @@
 # 🗺️ Roadmap do LunoOS
 
 Plano completo em **16 etapas**, com status do que já foi concluído e o que vem a seguir.
-Versão atual: **v0.13.0-alpha**.
+Versão atual: **v0.14.0-alpha**.
 
 ## Etapas
 
@@ -24,12 +24,13 @@ Versão atual: **v0.13.0-alpha**.
 | 15 | Localização/a11y | i18n completo, tema, acessibilidade (tamanho/foco). | 🔜 Prevista |
 | 16 | Lançamento estável | Releases por versão, testes em hardware real, documentação final. | 🔜 Prevista |
 
-## ✅ Concluído até agora (v0.13.0-alpha)
+## ✅ Concluído até agora (v0.14.0-alpha)
 
 - Build via GitHub Actions → Release `latest` com ISO direta (sem zip).
 - Dock flutuante com ícones temáticos (fallback Adwaita/Papirus), relógio em português, badge compacto de rede/som e indicadores de apps abertos.
 - Ponteiro: anel, Hot Corners (com toggle), Menu com busca instantânea, Controles Rápidos com sliders.
-- Luno Files (extração/compactação nativa e abertura no Edit/Media/Code), Luno Terminal, Luno Settings (6 abas, incluindo Modo Dev), Luno Tasks (desempenho + processos).
+- Luno Files (extração/compactação nativa, abertura no Edit/Media/Code, execução de `.exe`/`.msi` via Wine e `.AppImage` com `chmod +x` automático), Luno EXE (preparo visual do prefixo Wine + MIME), Luno Terminal, Luno Settings (6 abas, incluindo Modo Dev), Luno Tasks (desempenho + processos).
+- Build com arquitetura `i386` habilitada no chroot (`dpkg --add-architecture i386`) e pacotes Wine/AppImage (`wine`, `wine32:i386`, `wine64`, `libfuse2t64`, `libsdl2-2.0-0`, `mesa-utils`).
 - Luno Edit (GtkSourceView, abas, sintaxe, busca/substituição), Luno Media (imagem/áudio/vídeo com GStreamer), Luno Code (IDE leve com Git, terminal VTE, busca global e execução rápida) e Luno Browser avançado (bloqueador nativo de anúncios/rastreadores por site, janela anônima efêmera, histórico pesquisável, zoom, DevTools e aceleração de mídia/HTML5 vídeo).
 - Tema Openbox escuro `LunoOS-Dark` (`#1b1730`/`#2a2447`) e margem inferior de 78 px para a dock.
 - Navegador padrão do sistema (`mimeapps.list`, `.desktop`, `BROWSER=luno-browser`) com links externos abrindo no Luno Browser.

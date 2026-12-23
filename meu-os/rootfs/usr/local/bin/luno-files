@@ -11,6 +11,8 @@ LIXO, INFO = TRASH + "/files", TRASH + "/info"
 EXT_IMAGENS = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".bmp", ".ico", ".tif", ".tiff", ".avif"}
 EXT_AUDIO = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".opus", ".aac"}
 EXT_VIDEO = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"}
+EXT_WINDOWS = {".exe", ".msi"}
+EXT_APPIMAGE = {".appimage"}
 EXT_TEXTO = {
     ".txt", ".md", ".markdown", ".py", ".pyw", ".c", ".h", ".cpp", ".cc", ".cxx",
     ".hpp", ".hh", ".hxx", ".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".json",
@@ -41,6 +43,10 @@ def categoria_arquivo(p):
     ext = os.path.splitext(nome)[1]
     if eh_compactado(p):
         return "compactado"
+    if ext in EXT_WINDOWS:
+        return "windows"
+    if ext in EXT_APPIMAGE:
+        return "appimage"
     if ext in EXT_IMAGENS:
         return "imagem"
     if ext in EXT_AUDIO or ext in EXT_VIDEO:
@@ -273,6 +279,8 @@ menu separator { background-color: #4a4079; }
                 icone = "video-x-generic"
             elif ext in EXT_AUDIO:
                 icone = "audio-x-generic"
+            elif ext in EXT_WINDOWS or ext in EXT_APPIMAGE:
+                icone = "application-x-executable"
             elif eh_compactado(e.path):
                 icone = "package-x-generic"
             else:
@@ -485,6 +493,10 @@ menu separator { background-color: #4a4079; }
         if cat == "pasta":
             self.ir(p)
             return True
+        if cat == "windows":
+            return self.lancar_app("luno-exe", [p])
+        if cat == "appimage":
+            return self.executar_appimage(p)
         if cat == "texto":
             return self.lancar_app("luno-edit", [p])
         if cat in ("imagem", "midia"):
@@ -500,6 +512,29 @@ menu separator { background-color: #4a4079; }
         except (OSError, GLib.Error) as erro:
             aviso(self, f"Não há aplicativo para abrir este arquivo.\n{erro}")
             return False
+
+    def executar_appimage(self, p):
+        p = os.path.abspath(p)
+        if not os.path.isfile(p):
+            aviso(self, "Arquivo AppImage não encontrado.")
+            return False
+        try:
+            modo = os.stat(p).st_mode
+            if not (modo & 0o111):
+                os.chmod(p, (modo & 0o7777) | 0o111)
+        except OSError as erro:
+            aviso(self, f"Não foi possível dar permissão de execução ao AppImage:\n{erro}")
+            return False
+        try:
+            proc = subprocess.Popen(
+                [p], cwd=os.path.dirname(p) or None, start_new_session=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as erro:
+            aviso(self, f"Não foi possível executar o AppImage:\n{erro}\n\n"
+                        "Verifique se o suporte a FUSE (libfuse2t64) está instalado.")
+            return False
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, lambda *_: None)
+        return True
 
     def lancar_app(self, cmd, caminhos):
         exe = shutil.which(cmd) or os.path.join("/usr/local/bin", cmd)

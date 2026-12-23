@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Luno EXE (Wine)
+Comment=Executa programas Windows (.exe e .msi) com Wine no LunoOS
+Exec=luno-exe %f
+Icon=application-x-executable
+Terminal=false
+NoDisplay=true
+Categories=Utility;
+MimeType=application/x-ms-dos-executable;application/x-msi;
+StartupNotify=false

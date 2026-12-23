@@ -4,7 +4,7 @@
 
 **Distribuição Linux customizada, leve e moderna — feita para leigos e para desenvolvedores.**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.13.0--alpha-orange)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.14.0--alpha-orange)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
 ![Arquitetura](https://img.shields.io/badge/arquitetura-x86__64-lightgrey)
 ![Stack](https://img.shields.io/badge/stack-Python%203%20%2B%20GTK%203%20%2B%20Openbox-5a4a7f)
@@ -36,7 +36,8 @@ no Luno Browser), enxuto e previsível.
 
 | Aplicativo | Descrição | Status |
 |-----------|-----------|--------|
-| **Luno Files** | Gerenciador de arquivos com lixeira, renomear, restaurar, abertura nativa e extrair/compactar (.zip, .tar.gz, .tar.xz). | ✅ Pronto |
+| **Luno Files** | Gerenciador de arquivos com lixeira, renomear, restaurar, abertura nativa, extrair/compactar (.zip, .tar.gz, .tar.xz) e execução de `.exe`/`.msi` (Wine) e `.AppImage`. | ✅ Pronto |
+| **Luno EXE** | Handler de arquivos Windows (`.exe`/`.msi`) via Wine: janela de preparo do prefixo na primeira execução (`wineboot --init`), execução com `wine`/`msiexec` e registro MIME. | ✅ Pronto |
 | **Luno Terminal** | Terminal embutido (VTE) com abas, copiar/colar e atalhos. | ✅ Pronto |
 | **Luno Settings** | Painel de configurações: aparência/ponteiro, tela & energia, rede & Bluetooth, som e sobre. | ✅ Pronto |
 | **Luno Tasks** | Gerenciador de tarefas: desempenho em tempo real (CPU/RAM/Disco) e lista de processos com finalização. | ✅ Pronto |
@@ -178,10 +179,11 @@ sudo dd if=lunoos.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 ## 🗺️ Histórico de Versões / Changelog
 
-> Versão atual: **v0.13.0-alpha**
+> Versão atual: **v0.14.0-alpha**
 
 | Versão | Data | O que entrou |
 |--------|------|-------------|
+| **v0.14.0-alpha** | 2026-12-22 | Feature: suporte nativo a arquivos Windows (`.exe`/`.msi` via Wine) e Linux (`.AppImage`) no Luno Files — `luno-exe` (GTK 3 com tema escuro, janela "Preparando ambiente Windows (Wine) pela primeira vez..." + `wineboot --init` quando `~/.wine` não existe, execução com `wine`/`msiexec /i` e registro MIME `application/x-ms-dos-executable`/`application/x-msi` em `luno-exe.desktop` e `mimeapps.list`); duplo clique no Luno Files chama `luno-exe` para `.exe`/`.msi` e aplica `chmod +x` automático ao executar `.AppImage`; `dpkg --add-architecture i386` no `build.sh` (antes do `apt-get update` do chroot), pacotes `wine`, `wine32:i386`, `wine64`, `libfuse2t64`, `libsdl2-2.0-0` e `mesa-utils` no `packages.list`, e `chmod 755` para `luno-exe`. |
 | **v0.13.0-alpha** | 2026-12-22 | Etapa 10: Luno Browser avançado — bloqueador nativo de anúncios/rastreadores (`WebKit2.UserContentFilter` + script de contagem via `UserContentManager`), escudo com contador por página, ativação/desativação por site persistida em `~/.config/luno/browser.json`, janela anônima (`Ctrl+Shift+N`, `WebContext.new_ephemeral()` sem histórico/cookies/cache em disco), histórico pesquisável (`Ctrl+H`) persistido atomicamente em `~/.config/luno/browser_history.json` com opção de limpar, zoom (`Ctrl++`/`Ctrl+-`/`Ctrl+0`), DevTools (`F12`/`Ctrl+Shift+I`, `WebInspector`), aceleração por hardware e mídia/HTML5 vídeo no WebKit; tema Openbox escuro `LunoOS-Dark` (`#1b1730`/`#2a2447`) e margem inferior de 78 px no `rc.xml`; `meu-shell` sem linha de status duplicada, badge em pílula compacta e ícones temáticos da dock com fallback Adwaita/Papirus. |
 | **v0.12.0-alpha** | 2026-12-22 | Etapa 9: Luno Browser (`luno-browser`, Python 3 + GTK 3 + WebKit2GTK 4.1/4.0) com abas dinâmicas (`Ctrl+T`/`Ctrl+W`, títulos, `+`/`×`), navegação (voltar/avançar, recarregar/parar, início), barra unificada de endereço/pesquisa (URL/domínio direto e busca no DuckDuckGo), barra fina de progresso, favoritos com estrela `★` e barra rápida persistidos atomicamente em `~/.config/luno/browser.json`, downloads automáticos em `~/Downloads` com barra discreta de progresso e ações para abrir arquivo ou pasta no Luno Files (argumento inicial no `luno-files`), integração na Dock, Menu Iniciar/Spotlight, `.desktop` com handlers http/https/HTML/XML, `mimeapps.list`, `BROWSER=luno-browser`, pacotes WebKit2GTK/GStreamer no `packages.list` e `chmod 755` no `build.sh`. |
 | **v0.11.0-alpha** | 2026-12-22 | Etapa 8: Luno Code (`luno-code`, IDE leve em GTK 3 + GtkSourceView + Vte.Terminal) com Activity Bar, Explorador (árvore, novo arquivo/pasta, renomear/excluir via menu de contexto), Busca Global (`Ctrl+Shift+F`), painel Git (branch, `git status --short`, Commit/Push), abas com indicador `•`, numeração de linhas, sintaxe, auto-indentação, fechamento automático de pares e busca interna (`Ctrl+F`), terminal integrado e aba Saída/Execução (`Ctrl+\``), execução rápida (`F5`/▶ para Python, Bash, C/C++, HTML e JSON), Paleta de Comandos (`Ctrl+Shift+P`) e barra de status; integração no Menu/Spotlight (`luno-ponteiro`), Modo Dev no `luno-settings`, "Abrir com Luno Code" no `luno-files`, `luno-code.desktop`, `git`/`build-essential` no `packages.list` e `chmod 755` no `build.sh`. |

@@ -80,6 +80,7 @@ deb $MIRROR $SUITE-updates main contrib non-free non-free-firmware
 deb $SEC_MIRROR $SUITE-security main contrib non-free non-free-firmware
 LISTA
 
+no_chroot dpkg --add-architecture i386
 mapfile -t PACOTES < <(sed -e 's/#.*//' -e 's/\r//' "$DIR/config/packages.list" | xargs -n1)
 no_chroot apt-get update
 no_chroot apt-get -y dist-upgrade
@@ -89,7 +90,7 @@ msg "4/6 Aplicando a personalização"
 cp -r --preserve=mode "$DIR/rootfs/." "$ROOT/"
 mkdir -p "$ROOT/etc/xdg"
 cp "$DIR/rootfs/etc/skel/.config/mimeapps.list" "$ROOT/etc/xdg/mimeapps.list"
-chmod 755 "$ROOT/usr/local/bin/meu-shell" "$ROOT/usr/local/bin/luno-ponteiro" "$ROOT"/usr/local/bin/luno-{files,terminal,settings,tasks,edit,media,code,browser} "$ROOT/etc/skel/.config/openbox/autostart" "$ROOT/usr/local/sbin/luno-otimizar-memoria"
+chmod 755 "$ROOT/usr/local/bin/meu-shell" "$ROOT/usr/local/bin/luno-ponteiro" "$ROOT"/usr/local/bin/luno-{files,terminal,settings,tasks,edit,media,code,browser,exe} "$ROOT/etc/skel/.config/openbox/autostart" "$ROOT/usr/local/sbin/luno-otimizar-memoria"
 chmod 440 "$ROOT/etc/sudoers.d/meu-os"
 sed -i "s/@USUARIO@/$USUARIO/g" \
     "$ROOT/etc/systemd/system/getty@tty1.service.d/autologin.conf" \

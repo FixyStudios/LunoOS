@@ -46,9 +46,13 @@ video/x-matroska=luno-media.desktop
 video/webm=luno-media.desktop
 video/x-msvideo=luno-media.desktop
 video/quicktime=luno-media.desktop
+application/x-ms-dos-executable=luno-exe.desktop
+application/x-msi=luno-exe.desktop
 
 [Added Associations]
 text/plain=luno-edit.desktop
+application/x-ms-dos-executable=luno-exe.desktop;
+application/x-msi=luno-exe.desktop;
 text/markdown=luno-edit.desktop
 text/x-markdown=luno-edit.desktop
 text/x-python=luno-edit.desktop

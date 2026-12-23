@@ -67,9 +67,11 @@ Em **Ajustes → Tela & Energia**:
 - **Luno Code**: IDE com explorador, busca global, Git, terminal integrado (`Ctrl+\``),
   execução rápida (`F5`/▶) e paleta de comandos (`Ctrl+Shift+P`).
 - **Luno Files** (`Super+E`): gerenciar arquivos, lixeira e restaurar. Duplo clique abre
-  textos/código no **Luno Edit** e imagens/músicas/vídeos no **Luno Media**. Com o botão
-  direito: **Extrair aqui** (`.zip`, `.tar.gz`, `.tar.xz`), **Compactar em .zip** e
-  **Abrir com Luno Code** (pastas e arquivos de texto).
+  textos/código no **Luno Edit** e imagens/músicas/vídeos no **Luno Media**. Arquivos
+  `.exe`/`.msi` abrem pelo **Luno EXE** (Wine; na primeira vez uma janela prepara o ambiente
+  com `wineboot --init`); arquivos `.AppImage` recebem permissão de execução automaticamente
+  e são executados no duplo clique. Com o botão direito: **Extrair aqui** (`.zip`, `.tar.gz`,
+  `.tar.xz`), **Compactar em .zip** e **Abrir com Luno Code** (pastas e arquivos de texto).
 - **Luno Edit**: editor com abas (`Ctrl+T`), salvar (`Ctrl+S`), salvar como (`Ctrl+Shift+S`),
   busca/substituição (`Ctrl+F`), numeração de linhas e cores de sintaxe.
 - **Luno Media**: abre fotos (`+`, `-`, **Ajustar à tela**, **Girar 90°**, setas `←`/`→` e

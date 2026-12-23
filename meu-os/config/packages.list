@@ -99,3 +99,11 @@ build-essential
 # Efeitos visuais e desempenho
 picom
 zram-tools
+
+# Compatibilidade Windows (.exe/.msi via Wine) e AppImage (Linux)
+wine
+wine32:i386
+wine64
+libfuse2t64
+libsdl2-2.0-0
+mesa-utils

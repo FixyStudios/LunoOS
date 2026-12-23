@@ -36,6 +36,10 @@ Guia para quem quer entender, desenvolver ou contribuir com o **LunoOS**.
   (busca, ordenação, finalizar com SIGTERM/SIGKILL e confirmação para críticos).
 - **Luno Edit** (`luno-edit`): GtkSourceView com abas, destaque de sintaxe, busca/substituição (`Ctrl+F`).
 - **Luno Media** (`luno-media`): imagens (GdkPixbuf/Cairo) e áudio/vídeo (GStreamer `playbin`).
+- **Luno Files / Luno EXE** (`luno-files`, `luno-exe`): gerenciador com extração/compactação e
+  execução nativa de `.exe`/`.msi` via Wine (`luno-exe`: janela de preparo na primeira execução
+  com `wineboot --init` quando `~/.wine` não existe, `wine`/`msiexec /i`, registro MIME em
+  `luno-exe.desktop`/`mimeapps.list`) e `.AppImage` (`chmod +x` automático e execução direta).
 - **Luno Code** (`luno-code`): IDE leve com Activity Bar, Explorador (árvore, menu de contexto),
   Busca Global (`Ctrl+Shift+F`), Git (branch/status/commit/push), abas com indicador `•`,
   auto-indentação e fechamento de pares, busca interna (`Ctrl+F`), terminal integrado VTE e
@@ -70,10 +74,10 @@ meu-os/
 ├── rootfs/
 │   ├── etc/skel/.config/openbox/  # rc.xml (atalhos, tema LunoOS-Dark, margem da dock), autostart
 │   ├── etc/skel/.config/luno/     # aparencia.json, browser.json (favoritos/bloqueio_desativado), ponteiro.json
-│   ├── usr/local/bin/             # apps nativos (executáveis, inclui luno-browser)
+│   ├── usr/local/bin/             # apps nativos (executáveis, inclui luno-browser e luno-exe)
 │   ├── usr/local/lib/lunoos/      # luno_comum.py
 │   ├── usr/share/themes/LunoOS-Dark/openbox-3/themerc  # tema escuro do Openbox
-│   └── usr/share/applications/    # .desktop (descoberta no Menu/Dock)
+│   └── usr/share/applications/    # .desktop (descoberta no Menu/Dock, inclui luno-exe.desktop)
 └── tools/gerar_cursores.py
 ```
 
@@ -84,7 +88,9 @@ sudo bash meu-os/build.sh     # gera meu-os/lunoos.iso
 ```
 
 Requer WSL/Linux (debootstrap, xorriso, grub, squashfs-tools). O build salva em
-`/var/tmp/meu-os-build`.
+`/var/tmp/meu-os-build`. O `build.sh` habilita a arquitetura `i386` no chroot
+(`dpkg --add-architecture i386`) antes do `apt-get update` para instalar o Wine 32-bit,
+além de `wine`, `wine32:i386`, `wine64`, `libfuse2t64`, `libsdl2-2.0-0` e `mesa-utils`.
 
 ## ✅ Validação antes do push
 
@@ -95,7 +101,9 @@ python3 -m py_compile <script.py>
 Também vale validar o `.desktop`, e para o navegador vale rodar os testes GUI em Xvfb
 (`xvfb-run -a dbus-run-session -- ...`) cobrindo abas, URLs/busca, favoritos, downloads,
 bloqueador nativo e por site, histórico pesquisável, janela anônima, zoom, DevTools,
-aceleração/mídia e `Gio.AppInfo.launch_default_for_uri("https://example.com")`.
+aceleração/mídia e `Gio.AppInfo.launch_default_for_uri("https://example.com")`. Para o
+Luno EXE/Files vale testar a janela de preparo (`wineboot --init`), o registro MIME
+(`luno-exe.desktop`/`mimeapps.list`), `wine`/`msiexec` e `chmod +x` + execução de `.AppImage`.
 
 Sempre confirme:
 - imports completos (ex.: `sys` quando usar `sys.path`),

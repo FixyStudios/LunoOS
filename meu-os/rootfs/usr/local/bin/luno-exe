@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Executa arquivos .exe/.msi no LunoOS via Wine com janela de preparo."""
+import os, shutil, subprocess, sys, threading
+
+sys.path.insert(0, "/usr/local/lib/lunoos")
+from luno_comum import *
+from gi.repository import Gdk, GLib, Gtk
+
+DESKTOP_ID = "luno-exe.desktop"
+EXT_WINDOWS = (".exe", ".msi")
+MIMES_WINDOWS = ("application/x-ms-dos-executable", "application/x-msi")
+CSS_EXE = b"""
+.luno-exe-titulo { font-size: 15px; font-weight: 700; color: #edeaf6; }
+.luno-exe-dica { font-size: 12px; color: #b9b2d6; }
+"""
+
+
+def prefixo_wine():
+    return os.path.expanduser(os.environ.get("WINEPREFIX") or "~/.wine")
+
+
+def extensao_suportada(caminho):
+    return os.path.splitext(caminho)[1].lower() in EXT_WINDOWS
+
+
+def comando_wine(arquivo, wine=None):
+    wine = wine or shutil.which("wine") or "wine"
+    if arquivo.lower().endswith(".msi"):
+        return [wine, "msiexec", "/i", arquivo]
+    return [wine, arquivo]
+
+
+def ambiente_wine():
+    env = dict(os.environ)
+    env.setdefault("WINEDEBUG", "-all")
+    env.setdefault("WINEDLLOVERRIDES", "mscoree,mshtml=")
+    return env
+
+
+def conteudo_desktop(exec_cmd="luno-exe"):
+    return (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Luno EXE (Wine)\n"
+        "Comment=Executa programas Windows (.exe e .msi) com Wine no LunoOS\n"
+        f"Exec={exec_cmd} %f\n"
+        "Icon=application-x-executable\n"
+        "Terminal=false\n"
+        "NoDisplay=true\n"
+        "Categories=Utility;\n"
+        f"MimeType={';'.join(MIMES_WINDOWS)};\n"
+        "StartupNotify=false\n"
+    )
+
+
+def _escrever_se_preciso(caminho, texto):
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            if f.read() == texto:
+                return
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(caminho) or ".", exist_ok=True)
+    tmp = caminho + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(texto)
+    os.replace(tmp, caminho)
+
+
+def _atualizar_corpo_mime(corpo, mime, padrao):
+    for i, linha in enumerate(corpo):
+        s = linha.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        chave, valor = s.split("=", 1)
+        if chave.strip() != mime:
+            continue
+        itens = [x.strip() for x in valor.split(";") if x.strip()]
+        if DESKTOP_ID not in itens:
+            if padrao:
+                itens.insert(0, DESKTOP_ID)
+            else:
+                itens.append(DESKTOP_ID)
+        corpo[i] = f"{mime}={';'.join(itens)}" + ("" if padrao else ";")
+        return
+    corpo.append(f"{mime}={DESKTOP_ID}" + ("" if padrao else ";"))
+
+
+def atualizar_mimeapps(caminho):
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            linhas = f.read().splitlines()
+    except OSError:
+        linhas = []
+    pre, secoes = [], []
+    for linha in linhas:
+        s = linha.strip()
+        if s.startswith("[") and s.endswith("]"):
+            secoes.append([s[1:-1], []])
+        elif secoes:
+            secoes[-1][1].append(linha)
+        else:
+            pre.append(linha)
+    por_nome = {nome: i for i, (nome, _) in enumerate(secoes)}
+
+    def corpo_de(nome):
+        if nome not in por_nome:
+            secoes.append([nome, []])
+            por_nome[nome] = len(secoes) - 1
+        return secoes[por_nome[nome]][1]
+
+    padrao = corpo_de("Default Applications")
+    for mime in MIMES_WINDOWS:
+        _atualizar_corpo_mime(padrao, mime, True)
+    adicionadas = corpo_de("Added Associations")
+    for mime in MIMES_WINDOWS:
+        _atualizar_corpo_mime(adicionadas, mime, False)
+
+    partes = []
+    if any(l.strip() for l in pre):
+        partes.append("\n".join(pre).rstrip())
+    for nome, corpo in secoes:
+        while corpo and not corpo[0].strip():
+            corpo.pop(0)
+        while corpo and not corpo[-1].strip():
+            corpo.pop()
+        partes.append("\n".join([f"[{nome}]"] + corpo))
+    os.makedirs(os.path.dirname(caminho) or ".", exist_ok=True)
+    _escrever_se_preciso(caminho, "\n\n".join(partes) + "\n")
+
+
+def registrar_associacoes():
+    """Registra luno-exe.desktop e as associações MIME no perfil do usuário."""
+    try:
+        casa = os.path.expanduser("~")
+        apps = os.path.join(casa, ".local", "share", "applications")
+        cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(casa, ".config")
+        executavel = shutil.which("luno-exe") or os.path.abspath(__file__)
+        if any(c.isspace() for c in executavel):
+            executavel = '"' + executavel.replace('"', '\\"') + '"'
+        desktop = os.path.join(apps, DESKTOP_ID)
+        _escrever_se_preciso(desktop, conteudo_desktop(executavel))
+        atualizar_mimeapps(os.path.join(cfg, "mimeapps.list"))
+        return desktop
+    except OSError:
+        return None
+
+
+def preparar_prefixo():
+    wineboot = shutil.which("wineboot")
+    if not wineboot:
+        return False, "O Wine não está instalado (wineboot não encontrado)."
+    try:
+        r = subprocess.run([wineboot, "--init"], env=ambiente_wine(),
+                           capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return False, "O preparo do Wine demorou demais e foi interrompido."
+    except OSError as erro:
+        return False, str(erro)
+    if r.returncode != 0:
+        detalhe = (r.stderr or r.stdout or "").strip()
+        return False, (f"wineboot --init falhou (código {r.returncode})."
+                       + (f"\n{detalhe}" if detalhe else ""))
+    return True, ""
+
+
+def executar_wine(arquivo):
+    wine = shutil.which("wine")
+    if not wine:
+        return False, "O Wine não está instalado (comando wine não encontrado)."
+    try:
+        subprocess.Popen(comando_wine(arquivo, wine),
+                         cwd=os.path.dirname(arquivo) or None,
+                         env=ambiente_wine(), start_new_session=True)
+    except OSError as erro:
+        return False, str(erro)
+    return True, ""
+
+
+class JanelaPreparo(Gtk.Window):
+    def __init__(self, arquivo):
+        super().__init__(title="Luno EXE — Preparando ambiente Windows")
+        self.arquivo = arquivo
+        self.sucesso = False
+        self.erro = ""
+        self.set_default_size(460, 180)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_resizable(False)
+        self.set_icon_name("application-x-executable")
+        caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=28)
+        self.add(caixa)
+        self.spinner = Gtk.Spinner()
+        self.spinner.set_size_request(32, 32)
+        caixa.pack_start(self.spinner, False, False, 0)
+        self.titulo = Gtk.Label(label="Preparando ambiente Windows (Wine) pela primeira vez...")
+        self.titulo.set_line_wrap(True)
+        self.titulo.set_justify(Gtk.Justification.CENTER)
+        self.titulo.get_style_context().add_class("luno-exe-titulo")
+        caixa.pack_start(self.titulo, False, False, 0)
+        self.detalhe = Gtk.Label(
+            label=f"Inicializando o prefixo {prefixo_wine()}. Isso pode levar alguns instantes.")
+        self.detalhe.set_line_wrap(True)
+        self.detalhe.set_justify(Gtk.Justification.CENTER)
+        self.detalhe.get_style_context().add_class("luno-exe-dica")
+        caixa.pack_start(self.detalhe, False, False, 0)
+        self.botao_fechar = Gtk.Button(label="Fechar")
+        self.botao_fechar.set_no_show_all(True)
+        self.botao_fechar.connect("clicked", lambda _: self.destroy())
+        caixa.pack_start(self.botao_fechar, False, False, 4)
+        self.connect("delete-event", self._ao_fechar)
+        self.connect("destroy", self._ao_destruir)
+        self.show_all()
+        self.spinner.start()
+        threading.Thread(target=self._trabalhar, daemon=True).start()
+
+    def _ao_fechar(self, *_):
+        return not bool(self.erro)
+
+    def _ao_destruir(self, *_):
+        if Gtk.main_level() > 0:
+            Gtk.main_quit()
+
+    def _trabalhar(self):
+        ok, msg = preparar_prefixo()
+        GLib.idle_add(self._concluir, ok, msg)
+
+    def _concluir(self, ok, msg):
+        if ok:
+            self.sucesso = True
+            self.destroy()
+            return False
+        self.erro = msg
+        self.spinner.stop()
+        self.spinner.hide()
+        self.titulo.set_text("Não foi possível preparar o ambiente Windows")
+        self.detalhe.set_text(msg)
+        self.botao_fechar.set_no_show_all(False)
+        self.botao_fechar.show_all()
+        return False
+
+
+def _mostrar_erro(texto):
+    print(texto, file=sys.stderr)
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        try:
+            estilo("luno-exe")
+            aviso(None, texto)
+        except Exception:
+            pass
+
+
+def main(argv=None):
+    argv = list(sys.argv if argv is None else argv)
+    args = [a for a in argv[1:] if a and not a.startswith("-")]
+    if not args:
+        print("Uso: luno-exe <arquivo.exe|arquivo.msi>", file=sys.stderr)
+        return 2
+    arquivo = os.path.abspath(os.path.expanduser(args[0]))
+    if not extensao_suportada(arquivo):
+        _mostrar_erro("Formato não suportado pelo Luno EXE. Use arquivos .exe ou .msi.")
+        return 2
+    if not os.path.isfile(arquivo):
+        _mostrar_erro(f"Arquivo não encontrado:\n{arquivo}")
+        return 1
+    registrar_associacoes()
+    if not os.path.exists(prefixo_wine()):
+        if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+            estilo("luno-exe")
+            css = Gtk.CssProvider()
+            css.load_from_data(CSS_EXE)
+            Gtk.StyleContext.add_provider_for_screen(
+                Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            janela = JanelaPreparo(arquivo)
+            Gtk.main()
+            if not janela.sucesso:
+                if janela.erro:
+                    print(janela.erro, file=sys.stderr)
+                return 1
+        else:
+            print("Preparando ambiente Windows (Wine) pela primeira vez...", flush=True)
+            ok, msg = preparar_prefixo()
+            if not ok:
+                print(msg, file=sys.stderr)
+                return 1
+    ok, msg = executar_wine(arquivo)
+    if not ok:
+        _mostrar_erro(msg)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
