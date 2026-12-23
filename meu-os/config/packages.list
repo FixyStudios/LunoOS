@@ -10,6 +10,8 @@ dbus
 dbus-user-session
 libpam-systemd
 polkitd
+dbus-x11
+lxpolkit
 sudo
 locales
 tzdata
@@ -104,6 +106,8 @@ zram-tools
 wine
 wine32:i386
 wine64
+fonts-wine
+cabextract
 libfuse2t64
 libsdl2-2.0-0
 mesa-utils

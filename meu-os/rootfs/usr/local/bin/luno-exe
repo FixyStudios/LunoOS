@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Executa arquivos .exe/.msi no LunoOS via Wine com janela de preparo."""
-import os, shutil, subprocess, sys, threading
+import os, shutil, subprocess, sys, tempfile, threading
 
 sys.path.insert(0, "/usr/local/lib/lunoos")
 from luno_comum import *
@@ -32,8 +32,17 @@ def comando_wine(arquivo, wine=None):
 
 def ambiente_wine():
     env = dict(os.environ)
-    env.setdefault("WINEDEBUG", "-all")
-    env.setdefault("WINEDLLOVERRIDES", "mscoree,mshtml=")
+    # Impede o Wine de baixar Wine Mono/Gecko ao criar o prefixo e mantém os
+    # logs limpos. O prefixo é sempre ~/.wine; arquivos existentes usam a
+    # arquitetura já configurada (fallback automático em vez de WINEARCH=win64
+    # forçado em um prefixo win32 antigo).
+    env["WINEDLLOVERRIDES"] = "mscoree,mshtml="
+    env["WINEDEBUG"] = "-all"
+    env["WINEPREFIX"] = prefixo_wine()
+    if os.path.isdir(env["WINEPREFIX"]):
+        env.pop("WINEARCH", None)
+    else:
+        env["WINEARCH"] = "win64"
     return env
 
 
@@ -149,32 +158,79 @@ def registrar_associacoes():
 def preparar_prefixo():
     wineboot = shutil.which("wineboot")
     if not wineboot:
-        return False, "O Wine não está instalado (wineboot não encontrado)."
+        return False, "O Wine não está instalado (wineboot não encontrado).", ""
     try:
         r = subprocess.run([wineboot, "--init"], env=ambiente_wine(),
                            capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
-        return False, "O preparo do Wine demorou demais e foi interrompido."
+        return False, "O preparo do Wine demorou demais e foi interrompido.", ""
     except OSError as erro:
-        return False, str(erro)
+        return False, str(erro), ""
+    log = ((r.stderr or "") + (r.stdout or "")).strip()
     if r.returncode != 0:
-        detalhe = (r.stderr or r.stdout or "").strip()
-        return False, (f"wineboot --init falhou (código {r.returncode})."
-                       + (f"\n{detalhe}" if detalhe else ""))
-    return True, ""
+        detalhe = log or "sem saída de erro."
+        return False, (f"wineboot --init falhou (código {r.returncode}).\n"
+                       f"Detalhes:\n{detalhe}"), log
+    return True, "", log
 
 
-def executar_wine(arquivo):
+def executar_wine(arquivo, assincrono=True):
     wine = shutil.which("wine")
     if not wine:
-        return False, "O Wine não está instalado (comando wine não encontrado)."
+        return False, "O Wine não está instalado (comando wine não encontrado).", ""
+    diretorio = os.path.dirname(arquivo) or None
+    comando = comando_wine(arquivo, wine)
+    if not assincrono:
+        try:
+            r = subprocess.run(comando, cwd=diretorio, env=ambiente_wine(),
+                               capture_output=True, text=True, timeout=600)
+        except subprocess.TimeoutExpired:
+            return False, "A execução demorou demais e foi interrompida.", ""
+        except OSError as erro:
+            return False, f"Não foi possível iniciar o Wine:\n{erro}", ""
+        if r.returncode != 0:
+            detalhe = ((r.stderr or "") + (r.stdout or "")).strip()
+            return False, (f"O Wine encerrou com código {r.returncode}.\n"
+                           f"Detalhes:\n{detalhe or 'sem saída de erro.'}"), detalhe
+        return True, "", ""
+    # Execução desacoplada: o stderr do Wine vai para um log temporário e, se
+    # o programa encerrar com erro, a janela GTK mostra o motivo real.
+    log_fd, log_path = tempfile.mkstemp(prefix="luno-exe-", suffix=".log")
+    os.close(log_fd)
     try:
-        subprocess.Popen(comando_wine(arquivo, wine),
-                         cwd=os.path.dirname(arquivo) or None,
-                         env=ambiente_wine(), start_new_session=True)
+        with open(log_path, "wb") as erro:
+            processo = subprocess.Popen(
+                comando, cwd=diretorio, env=ambiente_wine(),
+                start_new_session=True, stdout=subprocess.DEVNULL, stderr=erro)
     except OSError as erro:
-        return False, str(erro)
-    return True, ""
+        try:
+            os.unlink(log_path)
+        except OSError:
+            pass
+        return False, f"Não foi possível iniciar o Wine:\n{erro}", ""
+
+    def ao_terminar(_pid, status):
+        try:
+            with open(log_path, encoding="utf-8", errors="replace") as f:
+                log = f.read()
+        except OSError:
+            log = ""
+        if status != 0:
+            if not _janela_erro(
+                    "O programa Windows não pôde ser concluído.",
+                    f"O Wine encerrou com código {status}.\n"
+                    "Copie o log abaixo se quiser enviar a um relatório.",
+                    log):
+                GLib.idle_add(Gtk.main_quit)
+        else:
+            try:
+                os.unlink(log_path)
+            except OSError:
+                pass
+            GLib.idle_add(Gtk.main_quit)
+
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, processo.pid, ao_terminar)
+    return True, "", log_path
 
 
 class JanelaPreparo(Gtk.Window):
@@ -221,10 +277,10 @@ class JanelaPreparo(Gtk.Window):
             Gtk.main_quit()
 
     def _trabalhar(self):
-        ok, msg = preparar_prefixo()
-        GLib.idle_add(self._concluir, ok, msg)
+        ok, msg, log = preparar_prefixo()
+        GLib.idle_add(self._concluir, ok, msg, log)
 
-    def _concluir(self, ok, msg):
+    def _concluir(self, ok, msg, log=""):
         if ok:
             self.sucesso = True
             self.destroy()
@@ -236,17 +292,77 @@ class JanelaPreparo(Gtk.Window):
         self.detalhe.set_text(msg)
         self.botao_fechar.set_no_show_all(False)
         self.botao_fechar.show_all()
+        self.hide()
+        if not _janela_erro("Não foi possível preparar o ambiente Windows",
+                            msg, log):
+            Gtk.main_quit()
         return False
 
 
-def _mostrar_erro(texto):
-    print(texto, file=sys.stderr)
-    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
-        try:
-            estilo("luno-exe")
-            aviso(None, texto)
-        except Exception:
-            pass
+def _janela_erro(titulo, mensagem, log=""):
+    """Mostra o erro real numa janela GTK limpa, com opção de copiar o log.
+
+    Retorna True se a janela foi aberta; False quando não há sessão gráfica
+    (nesse caso imprime no stderr).
+    """
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        print(mensagem, file=sys.stderr)
+        if log:
+            print(log, file=sys.stderr)
+        return False
+    try:
+        estilo("luno-exe")
+        css = Gtk.CssProvider()
+        css.load_from_data(CSS_EXE)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        janela = Gtk.Window(title=titulo)
+        janela.set_default_size(700, 480)
+        janela.set_position(Gtk.WindowPosition.CENTER)
+        janela.set_icon_name("application-x-executable")
+        caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=24)
+        janela.add(caixa)
+        titulo_label = Gtk.Label(label=mensagem)
+        titulo_label.set_line_wrap(True)
+        titulo_label.set_justify(Gtk.Justification.CENTER)
+        titulo_label.get_style_context().add_class("luno-exe-titulo")
+        caixa.pack_start(titulo_label, False, False, 0)
+        if log:
+            rolagem = Gtk.ScrolledWindow()
+            rolagem.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            texto = Gtk.TextView()
+            texto.set_editable(False)
+            texto.set_wrap_mode(Gtk.WrapMode.WORD)
+            texto.get_buffer().set_text(log[-20000:])
+            rolagem.add(texto)
+            caixa.pack_start(rolagem, True, True, 0)
+        acoes = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        acoes.set_halign(Gtk.Align.END)
+        caixa.pack_start(acoes, False, False, 8)
+        if log:
+            copiar = Gtk.Button(label="Copiar log")
+            copiar.connect("clicked", lambda _: Gtk.Clipboard.get(
+                Gdk.SELECTION_CLIPBOARD).set_text(log, -1))
+            acoes.pack_start(copiar, False, False, 0)
+        fechar = Gtk.Button(label="Fechar")
+        fechar.connect("clicked", lambda _: janela.destroy())
+        acoes.pack_end(fechar, False, False, 0)
+        janela.connect("destroy", lambda *_: Gtk.main_quit())
+        janela.show_all()
+        return True
+    except Exception as erro:
+        print(f"Não foi possível abrir a janela de erro: {erro}", file=sys.stderr)
+        print(mensagem, file=sys.stderr)
+        if log:
+            print(log, file=sys.stderr)
+        return False
+
+
+def _falhar(titulo, mensagem, log=""):
+    if _janela_erro(titulo, mensagem, log):
+        Gtk.main()
+    return 1
 
 
 def main(argv=None):
@@ -257,35 +373,39 @@ def main(argv=None):
         return 2
     arquivo = os.path.abspath(os.path.expanduser(args[0]))
     if not extensao_suportada(arquivo):
-        _mostrar_erro("Formato não suportado pelo Luno EXE. Use arquivos .exe ou .msi.")
-        return 2
+        return _falhar(
+            "Formato não suportado",
+            "Formato não suportado pelo Luno EXE.\nUse arquivos .exe ou .msi.")
     if not os.path.isfile(arquivo):
-        _mostrar_erro(f"Arquivo não encontrado:\n{arquivo}")
-        return 1
+        return _falhar("Arquivo não encontrado",
+                       f"Arquivo não encontrado:\n{arquivo}")
     registrar_associacoes()
+    tem_gtk = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     if not os.path.exists(prefixo_wine()):
-        if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
-            estilo("luno-exe")
-            css = Gtk.CssProvider()
-            css.load_from_data(CSS_EXE)
-            Gtk.StyleContext.add_provider_for_screen(
-                Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        if tem_gtk:
             janela = JanelaPreparo(arquivo)
             Gtk.main()
             if not janela.sucesso:
-                if janela.erro:
-                    print(janela.erro, file=sys.stderr)
+                print(janela.erro, file=sys.stderr)
                 return 1
         else:
             print("Preparando ambiente Windows (Wine) pela primeira vez...", flush=True)
-            ok, msg = preparar_prefixo()
+            ok, msg, log = preparar_prefixo()
             if not ok:
                 print(msg, file=sys.stderr)
+                if log:
+                    print(log, file=sys.stderr)
                 return 1
-    ok, msg = executar_wine(arquivo)
+    ok, msg, log = executar_wine(arquivo, assincrono=tem_gtk)
     if not ok:
-        _mostrar_erro(msg)
+        if tem_gtk:
+            return _falhar("Não foi possível executar o programa", msg, log)
+        print(msg, file=sys.stderr)
+        if log:
+            print(log, file=sys.stderr)
         return 1
+    if tem_gtk:
+        Gtk.main()
     return 0
 
 

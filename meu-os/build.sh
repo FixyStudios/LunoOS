@@ -80,6 +80,8 @@ deb $MIRROR $SUITE-updates main contrib non-free non-free-firmware
 deb $SEC_MIRROR $SUITE-security main contrib non-free non-free-firmware
 LISTA
 
+# i386 precisa ser adicionado ANTES do apt-get update dentro do chroot,
+# senão wine32:i386 não aparece no solver.
 no_chroot dpkg --add-architecture i386
 mapfile -t PACOTES < <(sed -e 's/#.*//' -e 's/\r//' "$DIR/config/packages.list" | xargs -n1)
 no_chroot apt-get update

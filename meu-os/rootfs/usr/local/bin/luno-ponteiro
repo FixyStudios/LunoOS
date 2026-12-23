@@ -94,9 +94,9 @@ def saida(*cmd):
         return ""
 
 
-def abrir(*cmd):
+def abrir(*cmd, cwd=None):
     try:
-        processo = subprocess.Popen(cmd)
+        processo = subprocess.Popen(cmd, cwd=cwd, start_new_session=True)
     except OSError as erro:
         print(f"Falha ao abrir {cmd[0]}: {erro}", flush=True)
         return

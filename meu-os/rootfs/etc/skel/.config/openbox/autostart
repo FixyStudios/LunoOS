@@ -16,6 +16,26 @@ xsetroot -solid '#1b1730' -cursor_name left_ptr
 xset s off -dpms
 mkdir -p "$HOME/Documentos" "$HOME/Downloads" "$HOME/Imagens"
 
+# Ambiente da sessão para programas externos (D-Bus, permissões e PATH).
+export DISPLAY="${DISPLAY:-}"
+export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/games:/sbin:/usr/sbin"
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null 2>&1; then
+    eval "$(dbus-launch --sh-syntax)"
+fi
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    dbus-update-activation-environment --systemd --all 2>/dev/null \
+        || dbus-update-activation-environment --all 2>/dev/null || true
+fi
+
+# Agente Polkit leve para diálogos de permissão (instalar apps, montar, etc.)
+if command -v lxpolkit >/dev/null 2>&1; then
+    lxpolkit >/dev/null 2>&1 &
+elif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then
+    polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
+fi
+
 # Compositor (só sobe se as animações estiverem ligadas)
 python3 /usr/local/lib/lunoos/luno_efeitos.py &
 
