@@ -66,10 +66,14 @@ def _carregar_paleta():
 def _css_global(paleta=None):
     """CSS global estritamente compatível com GTK 3.24.
 
-    Sem variáveis web, sem gap, sem selection-mode, sem transition web e com
+    Sem variáveis web, sem gap, sem propriedades CSS de navegador, sem transição web e com
     nós de widgets GTK 3 reais (ex.: GtkSwitch usa 'switch' e 'switch slider').
     """
-    p = paleta or PALETA_FALLBACK
+    p = dict(PALETA_FALLBACK)
+    if isinstance(paleta, dict):
+        for chave, valor in paleta.items():
+            if chave in p and _cor_hex(valor):
+                p[chave] = _cor_hex(valor)
     return f"""
 window, dialog {{
   background-color: {p['base']}; color: {p['text']};
