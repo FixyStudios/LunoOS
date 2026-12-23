@@ -13,6 +13,7 @@ EXT_AUDIO = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".opus", ".aac"}
 EXT_VIDEO = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"}
 EXT_WINDOWS = {".exe", ".msi", ".bat", ".com"}
 EXT_DEB = {".deb"}
+EXT_RPM = {".rpm"}
 EXT_APPIMAGE = {".appimage"}
 EXT_JAVA = {".jar"}
 EXT_SCRIPT = {".sh", ".bash"}
@@ -50,6 +51,8 @@ def categoria_arquivo(p):
         return "windows"
     if ext in EXT_DEB:
         return "deb"
+    if ext in EXT_RPM:
+        return "rpm"
     if ext in EXT_JAVA:
         return "java"
     if ext in EXT_SCRIPT:
@@ -294,7 +297,7 @@ menu separator { background-color: rgba(255,255,255,0.08); }
                 icone = "video-x-generic"
             elif ext in EXT_AUDIO:
                 icone = "audio-x-generic"
-            elif ext in EXT_WINDOWS or ext in EXT_APPIMAGE:
+            elif ext in EXT_WINDOWS or ext in EXT_APPIMAGE or ext in EXT_DEB or ext in EXT_RPM:
                 icone = "application-x-executable"
             elif ext in EXT_JAVA:
                 icone = "application-x-java"
@@ -552,6 +555,8 @@ menu separator { background-color: rgba(255,255,255,0.08); }
                     return False
         if ext in EXT_DEB:
             return self.instalar_deb(p)
+        if ext in EXT_RPM:
+            return self.instalar_rpm(p)
         if ext in EXT_APPIMAGE:
             return self.executar_appimage(p)
 
@@ -630,6 +635,44 @@ menu separator { background-color: rgba(255,255,255,0.08); }
         aviso(self, f"Instalação de {os.path.basename(p)} iniciada.\n"
                     "Acompanhe o progresso no terminal ou no Luno Tasks.")
         return True
+
+    def instalar_rpm(self, p):
+        """Instala um pacote .rpm via rpm ou converte com alien (requer root/polkit)."""
+        if not os.path.isfile(p):
+            aviso(self, "Pacote .rpm não encontrado.")
+            return False
+        pkexec = shutil.which("pkexec") or shutil.which("sudo")
+        if not pkexec:
+            aviso(self, "Não foi encontrado pkexec/sudo para instalar o pacote.")
+            return False
+        rpm = shutil.which("rpm")
+        alien = shutil.which("alien")
+        if rpm:
+            try:
+                subprocess.Popen(
+                    [pkexec, "rpm", "-ivh", "--nodeps", p],
+                    start_new_session=True,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError as erro:
+                aviso(self, f"Não foi possível iniciar a instalação do .rpm:\n{erro}")
+                return False
+            aviso(self, f"Instalação de {os.path.basename(p)} iniciada.\n"
+                        "Acompanhe o progresso no terminal ou no Luno Tasks.")
+            return True
+        if alien:
+            try:
+                subprocess.Popen(
+                    [pkexec, "alien", "-i", p],
+                    start_new_session=True,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError as erro:
+                aviso(self, f"Não foi possível converter/instalar o .rpm:\n{erro}")
+                return False
+            aviso(self, f"Conversão/instalação de {os.path.basename(p)} iniciada.\n"
+                        "Acompanhe o progresso no terminal ou no Luno Tasks.")
+            return True
+        aviso(self, "Nem 'rpm' nem 'alien' estão instalados para abrir pacotes .rpm.")
+        return False
 
     def lancar_java(self, p):
         java = shutil.which("java")

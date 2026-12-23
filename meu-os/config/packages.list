@@ -122,3 +122,5 @@ cabextract
 libfuse2t64
 libsdl2-2.0-0
 mesa-utils
+rpm
+alien
