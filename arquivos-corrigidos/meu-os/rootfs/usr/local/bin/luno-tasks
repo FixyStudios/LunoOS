@@ -28,8 +28,8 @@ class Tarefas(Gtk.Window):
         abas = Gtk.Notebook()
         self.add(abas)
 
-        abas.append_page(self.pagina_desempenho(), Gtk.Label(label="Desempenho"))
-        abas.append_page(self.pagina_processos(), Gtk.Label(label="Processos"))
+        abas.append_page(revelador(self.pagina_desempenho()), Gtk.Label(label="Desempenho"))
+        abas.append_page(revelador(self.pagina_processos()), Gtk.Label(label="Processos"))
 
         self.connect("destroy", Gtk.main_quit)
         self.show_all()
@@ -59,7 +59,46 @@ class Tarefas(Gtk.Window):
         _, self.cpu_bar, self.cpu_txt = bloco("CPU", "cpu")
         _, self.ram_bar, self.ram_txt = bloco("Memória RAM", "ram")
         _, self.disco_bar, self.disco_txt = bloco("Disco (/)", "disco")
+
+        secao(caixa, "Memória comprimida")
+        self.zram_txt = Gtk.Label(xalign=0, wrap=True)
+        caixa.pack_start(self.zram_txt, False, False, 0)
+        self.botao_otimizar = Gtk.Button(label="Otimizar Memória", halign=Gtk.Align.START)
+        self.botao_otimizar.connect("clicked", self.otimizar)
+        caixa.pack_start(self.botao_otimizar, False, False, 0)
+        self.otimizar_txt = Gtk.Label(xalign=0, wrap=True)
+        caixa.pack_start(self.otimizar_txt, False, False, 0)
         return caixa
+
+    def otimizar(self, _):
+        self.botao_otimizar.set_sensitive(False)
+        self.otimizar_txt.set_text("Liberando cache de páginas…")
+        def fim(res):
+            self.botao_otimizar.set_sensitive(True)
+            self.otimizar_txt.set_text("Cache de páginas liberado." if res[0]
+                                       else f"Não foi possível otimizar: {res[1]}")
+            self.atualizar_desempenho()
+        em_fundo(lambda: rodar("sudo", "-n", "/usr/local/sbin/luno-otimizar-memoria", t=60), fim)
+
+    def estado_zram(self):
+        try:
+            with open("/proc/swaps") as f:
+                nomes = [l.split()[0] for l in f if l.startswith("/dev/zram")]
+            if not nomes:
+                return "ZRAM inativo"
+            total = original = usado = 0
+            for nome in nomes:
+                base = "/sys/block/" + os.path.basename(nome)
+                with open(base + "/disksize") as f:
+                    total += int(f.read())
+                with open(base + "/mm_stat") as f:
+                    campos = f.read().split()
+                original += int(campos[0])
+                usado += int(campos[2])
+        except (OSError, ValueError, IndexError):
+            return "ZRAM: estado indisponível"
+        return (f"ZRAM ativo · capacidade {tamanho_bytes(total)} · "
+                f"{tamanho_bytes(original)} guardados usando {tamanho_bytes(usado)} de RAM")
 
     def atualizar_desempenho(self):
         cpu = psutil.cpu_percent(interval=None)
@@ -77,6 +116,7 @@ class Tarefas(Gtk.Window):
         self.disco_bar.set_fraction(pct / 100.0)
         self.disco_bar.set_text(f"Disco: {pct:.0f}%")
         self.disco_txt.set_text(f"Disco: {tamanho_bytes(d.free)} livres / {tamanho_bytes(d.total)} ({pct:.0f}%)")
+        self.zram_txt.set_text(self.estado_zram())
         return True
 
     # ------------------------------------------------- processos

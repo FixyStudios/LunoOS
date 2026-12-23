@@ -6,18 +6,19 @@ import luno_efeitos
 import psutil
 
 FUNDOS = {
-    "Noite": ["#1b1730", "#1b1730"],
-    "Aurora": ["#1b1730", "#46306e"],
-    "Oceano": ["#0d1b2a", "#1b5066"],
-    "Brasa": ["#1b1730", "#6b2f3a"],
-    "Nevoa": ["#2a2447", "#3a3261"],
+    "Mint": ["#1e1e24", "#272730"],
+    "Grafite": ["#1e1e24", "#1e1e24"],
+    "Menta Noturna": ["#1e1e24", "#1b2e24"],
+    "Oceano Sóbrio": ["#1e1e24", "#1f2b33"],
+    "Ameixa Escura": ["#1e1e24", "#2b222e"],
 }
 ATALHOS = [
     ("Super + Enter", "Abrir o Luno Terminal"),
     ("Super + E", "Abrir o Luno Files"),
+    ("Super + Espaço", "Abrir o Menu Iniciar"),
     ("Ctrl + Shift + Esc", "Abrir o Luno Tasks (Gerenciador de Tarefas)"),
-    ("Super + Canto Esquerdo", "Abrir o Menu Iniciar"),
-    ("Super + Canto Direito", "Abrir os Controles Rápidos"),
+    ("Canto inferior esquerdo", "Abrir o Menu Iniciar (Hot Corner)"),
+    ("Canto inferior direito", "Abrir os Controles Rápidos (Hot Corner)"),
     ("Ctrl (toque curto)", "Localizar o ponteiro na tela"),
     ("Agitar o mouse", "Localizar o ponteiro na tela"),
     ("Alt + F4", "Fechar a janela ativa"),
@@ -66,13 +67,23 @@ def aparencia(janela):
                                              imagem=b.get_filename()))
 
     secao(p, "Animações e Efeitos Visuais")
-    efeitos = luno_efeitos.ler()
+    lite = luno_efeitos.em_modo_lite()
+    efeitos = luno_efeitos.cfg_efetivo() if lite else luno_efeitos.ler()
     chave = campo(p, "Ativar Animações",
                   Gtk.Switch(active=efeitos["animacoes"], halign=Gtk.Align.START))
     vel = campo(p, "Velocidade", combo(
         ((k, v[0]) for k, v in luno_efeitos.VELOCIDADES.items()), efeitos["velocidade"]))
-    vel.set_sensitive(efeitos["animacoes"])
+    vel.set_sensitive(efeitos["animacoes"] and not lite)
+    if lite:
+        chave.set_sensitive(False)
+        lbl_lite = Gtk.Label(xalign=0, wrap=True)
+        lbl_lite.set_text("Modo Lite automático ativo (até 2 GB de RAM): picom, sombras e animações "
+                          "ficam desligados para manter o sistema leve.")
+        lbl_lite.get_style_context().add_class("muted")
+        p.pack_start(lbl_lite, False, False, 0)
     def mudar_chave(w, _):
+        if lite:
+            return
         vel.set_sensitive(w.get_active())
         luno_efeitos.aplicar(animacoes=w.get_active())
     chave.connect("notify::active", mudar_chave)

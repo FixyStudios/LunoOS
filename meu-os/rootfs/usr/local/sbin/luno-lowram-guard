@@ -1,39 +1,31 @@
 #!/bin/sh
-# LunoOS - luno-lowram-guard: protege sistemas com <= 1536 MB de RAM.
-# - Desativa efeitos de compositor (picom) e animações GTK.
-# - Limita o Luno Browser a processos de renderização reduzidos.
-# - Evita pré-carregamento de processos em segundo plano.
-set -e
+# LunoOS - guarda extra para PCs com RAM muito baixa (<= 1536 MB).
+# - Garante que o compositor picom não consuma RAM nestes equipamentos.
+# - Não altera efeitos.json nem browser.json (evita corrida e perda de dados).
+# - A redução de cache do navegador é feita pelo próprio luno-browser ao detectar
+#   <= 2048 MB de RAM (page-cache off, cache DOCUMENT_VIEWER e GPU policy leve).
+# - Sempre termina com exit 0 para nunca atrapalhar a sessão gráfica.
 
-RAM_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 999999999)
+RAM_KB=0
+while read -r chave valor _resto; do
+    if [ "$chave" = "MemTotal:" ]; then
+        RAM_KB="$valor"
+        break
+    fi
+done < /proc/meminfo 2>/dev/null
+
+case "$RAM_KB" in
+    ''|*[!0-9]*) RAM_KB=0 ;;
+esac
 RAM_MB=$(( RAM_KB / 1024 ))
+
 if [ "$RAM_MB" -gt 1536 ]; then
-    echo "[luno-lowram-guard] RAM ${RAM_MB} MB > 1536 MB: nada a fazer."
+    echo "[luno-lowram-guard] RAM ${RAM_MB} MB (> 1536 MB): modo normal de baixo consumo já gerenciado."
     exit 0
 fi
 
-echo "[luno-lowram-guard] RAM baixa (${RAM_MB} MB): aplicando modo baixo consumo."
-
-CFG="$HOME/.config/luno"
-mkdir -p "$CFG/efeitos"
-
-# Desativa animações GTK (fade/revealer) para economizar CPU/GPU.
-printf '{"animacoes": false, "velocidade": "instantanea"}' > "$CFG/efeitos.json.tmp" 2>/dev/null || true
-mv "$CFG/efeitos.json.tmp" "$CFG/efeitos.json" 2>/dev/null || true
-
-# Desativa picom/compositor se estiver rodando (apenas mata; o autostart
-# decide se sobe, e aqui inibimos via flag de animações).
-if command -v pgrep >/dev/null 2>&1; then
-    for pid in $(pgrep -x picom 2>/dev/null); do
-        kill "$pid" >/dev/null 2>&1 || true
-    done
+echo "[luno-lowram-guard] RAM crítica (${RAM_MB} MB): garantindo compositor desligado."
+if command -v pkill >/dev/null 2>&1; then
+    pkill -x picom >/dev/null 2>&1 || true
 fi
-
-# Limita processos de renderização do Luno Browser (cache em disco reduzido).
-mkdir -p "$CFG"
-if [ ! -f "$CFG/browser.json" ]; then
-    printf '{"favoritos": [], "bloqueio_desativado": [], "_lowram": true}' > "$CFG/browser.json"
-fi
-
-echo "[luno-lowram-guard] Concluído."
 exit 0

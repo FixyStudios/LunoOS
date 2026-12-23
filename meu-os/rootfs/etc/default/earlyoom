@@ -1,0 +1,16 @@
+# LunoOS - configuração do earlyoom no Debian (Trixie).
+# O serviço oficial /usr/lib/systemd/system/earlyoom.service lê SOMENTE este arquivo:
+#   EnvironmentFile=-/etc/default/earlyoom
+#   ExecStart=/usr/bin/earlyoom $EARLYOOM_ARGS
+# ATENÇÃO: $EARLYOOM_ARGS é expandido pelo systemd com divisão por espaços (sem
+# reinterpretar aspas internas). Por isso os regexes abaixo NÃO usam espaços nem
+# aspas simples internas. O earlyoom casa regexes contra /proc/PID/comm (15 bytes).
+
+# -r 3600: relata uso de memória de hora em hora (pouco log, sem overhead).
+# -m 10,5: inicia SIGTERM com <10% RAM disponível e SIGKILL com <5% disponível.
+# -s 10,5: limites de swap livre (trabalha em conjunto com o zram zstd de 50% RAM).
+# --ignore: nunca mata init, systemd, Xorg ou openbox (preserva a sessão gráfica).
+# --avoid: penaliza serviços vitais de sessão/rede/áudio (-300 oom_score).
+# --prefer: prioriza navegadores/renderizadores (+300 oom_score), encerrando abas
+#           e processos pesados antes de a máquina congelar.
+EARLYOOM_ARGS="-r 3600 -m 10,5 -s 10,5 --ignore ^(init|systemd|Xorg|openbox)$ --avoid ^(dbus-daemon|NetworkManager|pipewire|pipewire-pulse|wireplumber)$ --prefer ^(luno-browser|firefox|chromium|chrome|WebKitWebProces)$"

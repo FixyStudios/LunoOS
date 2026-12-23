@@ -23,7 +23,8 @@ Formato sugerido do commit: `Etapa N: <resumo>` ou `Fix: <resumo>`.
 - **Somente Python 3 + GTK 3 + Openbox + Xorg.**
 - **NÃO usar Electron, Node.js ou frameworks pesados.** Exceção controlada: WebKit2GTK nativo
   (`gir1.2-webkit2-4.1` / `libwebkit2gtk-4.1-0`) apenas no Luno Browser.
-- Identidade visual: base `#1b1730` / `#2a2447` / `#f2b134` (ver `luno_comum.py`).
+- Identidade visual (Mint-Y Dark): base `#1e1e24` / superfície `#272730` / hover-seleção `#32323e` / destaque `#35a854` (hover `#3db85f`), bordas 1px; ícones `Papirus-Dark` e fonte `Inter`/`Noto Sans` (ver `luno_comum.py` e `settings.ini`).
+- CSS somente com propriedades válidas no GTK 3.24 (proibido `selection-mode`, `gap`, variáveis web). Novos carregamentos CSS devem passar por `luno_comum.aplicar_css`/`provedor_css` (com `try/except` e fallback). Em `themerc` do Openbox apenas cores `#RRGGBB` e chaves exatas (sem `rgba()` e sem curinga `*`).
 - Validar toda alteração Python com `python3 -m py_compile <arquivo>` antes do `git push`.
 - Se adicionar biblioteca Python/GTK, registrar o pacote Debian correspondente em
   `meu-os/config/packages.list` (nomes Debian, não Arch).
