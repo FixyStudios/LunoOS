@@ -8,7 +8,8 @@
 
 ## 2. Stack obrigatória (leve, sem Electron)
 - Somente Python 3 + GTK 3 + Openbox + Xorg. NÃO usar Electron, Node.js ou webviews.
-- Identidade visual: #1b1730 / #2a2447 / #f2b134 (ver luno_comum.py).
+- Identidade visual (Mint-Y Dark): #1e1e24 base / #272730 superfície / #32323e hover-seleção / #35a854 destaque (hover #3db85f), bordas 1px; ícones Papirus-Dark e fonte Inter/Noto Sans (ver luno_comum.py e settings.ini).
+- CSS GTK 3.24 válido (nunca selection-mode/gap/variáveis web) e novos carregamentos CSS devem usar luno_comum.aplicar_css/provedor_css com fallback (nunca load_from_data sem try/except). No themerc do Openbox só cores hex e chaves reais (sem rgba() nem curinga *).
 - Validar toda alteração Python com `python3 -m py_compile` antes do git push.
 - Adicionar pacotes Debian correspondentes em meu-os/config/packages.list (nomes Debian, não Arch).
 
