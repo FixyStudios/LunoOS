@@ -230,19 +230,17 @@ class Arquivos(Gtk.Window):
         self.status = Gtk.Label(label="", xalign=0)
         self.status.get_style_context().add_class("luno-status")
         v.pack_start(self.status, False, False, 0)
-        css = Gtk.CssProvider()
-        css.load_from_data(b"""
-.luno-status { color: #a0a0b0; font-size: 12px; }
-menu { background-color: #2d2d37; border: 1px solid rgba(255,255,255,0.08); padding: 4px;
-       border-radius: 10px; }
-menu menuitem { color: #eceff4; padding: 6px 16px; border-radius: 8px;
-       background: transparent; }
-menu menuitem:hover { background-color: #35a854; color: #0b1f14; }
-menu menuitem:insensitive { color: #6f7385; }
-menu separator { background-color: rgba(255,255,255,0.08); }
-""")
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        aplicar_css(b"""
+.luno-status { color: #a8a8b8; font-size: 12px; }
+menu { background-color: #272730; border: 1px solid #3a3a46; padding: 4px;
+       border-radius: 6px; }
+menu menuitem { color: #eceff4; padding: 6px 14px; border-radius: 4px;
+       background-color: transparent; }
+menu menuitem:hover { background-color: #32323e; color: #eceff4; }
+menu menuitem:disabled { color: #747488; }
+menu separator { background-color: #3a3a46; min-height: 1px; }
+""", Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 201,
+            fallback=b"menu { background-color: #272730; color: #eceff4; }")
         self.show_all()
         inicial = CASA
         if pasta_inicial:
