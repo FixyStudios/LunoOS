@@ -1,69 +1,12 @@
 #!/bin/sh
-# LunoOS - otimiza a sessão conforme a RAM física (modo lite em <= 2048 MB).
-# - Detecta MemTotal. Em <= 2048 MB desativa animações/lite e gera picom.conf
-#   sem blur/animações pesadas. Em <= 1536 MB também reduz cache do navegador.
-# - Só ajusta sysctl de performance com segurança (sem bloquear rede/som).
-set -e
+# LunoOS - ponto de entrada do ajuste de RAM da sessão (Modo Lite <= 2048 MB).
+# Delega ao módulo único luno_efeitos.py para evitar condições de corrida entre
+# múltiplos scripts escrevendo efeitos.json / picom.conf ao mesmo tempo.
+# Sysctl de memória já é aplicado no boot por /etc/sysctl.d/99-luno-performance.conf
+# (sysctl -w de usuário comum falharia por falta de privilégio).
 
-RAM_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 999999999)
-RAM_MB=$(( RAM_KB / 1024 ))
-echo "[luno-sessao-otimizar] RAM: ${RAM_MB} MB"
-
-CFG="$HOME/.config/luno"
-mkdir -p "$CFG/efeitos" "$CFG/picom"
-
-# Aponta para o config do picom (criado em lite/normal).
-picom_cfg="/etc/skel/.config/picom/picom.conf"
-[ -f "$picom_cfg" ] || picom_cfg="$HOME/.config/picom/picom.conf"
-[ -f "$picom_cfg" ] || picom_cfg="/etc/xdg/picom/picom.conf"
-
-if [ "$RAM_MB" -le 2048 ]; then
-    echo "[luno-sessao-otimizar] Modo lite: desativando animações/blur."
-    # Desliga animações GTK (fade) e efeitos pesados.
-    printf '{"animacoes": false, "velocidade": "instantanea"}' > "$CFG/efeitos.json.tmp" 2>/dev/null || true
-    mv "$CFG/efeitos.json.tmp" "$CFG/efeitos.json" 2>/dev/null || true
-    # Cria picom lite: mantém sombras, sem blur/animações (fading off).
-    cat > "$CFG/picom/picom.conf" <<'PICON'
-# LunoOS - picom modo lite (RAM <= 2048 MB): sombras suaves, sem fade/blur.
-backend = "xrender";
-vsync = false;
-fading = false;
-corner-radius = 12;
-shadow = true;
-shadow-radius = 14;
-shadow-opacity = 0.35;
-shadow-offset-x = -14;
-shadow-offset-y = -10;
-shadow-exclude = [
-    "window_type = 'desktop'", "window_type = 'dock'", "bounding_shaped"
-];
-inactive-opacity = 0.96;
-active-opacity = 1.0;
-inactive-opacity-override = false;
-detect-client-opacity = true;
-opacity-rule = [
-    "100:window_type = 'desktop'",
-    "100:bounding_shaped",
-    "94:class_g *?= 'luno-ponteiro' && !bounding_shaped",
-    "92:class_g *?= 'luno-terminal'"
-];
-detect-rounded-corners = true;
-detect-transient = true;
-use-damage = true;
-PICON
-    # Torna o config do picom em uso (o autostart pode apontar para ele).
-    if [ -f "$HOME/.config/picom/picom.conf" ]; then
-        cp "$CFG/picom/picom.conf" "$HOME/.config/picom/picom.conf"
-    fi
+if [ -f /usr/local/lib/lunoos/luno_efeitos.py ]; then
+    PYTHONPATH="/usr/local/lib/lunoos${PYTHONPATH:+:$PYTHONPATH}" \
+        python3 /usr/local/lib/lunoos/luno_efeitos.py || true
 fi
-
-# Em <= 1536 MB, ajusta um pouco o sysctl de performance (seguro).
-if [ "$RAM_MB" -le 1536 ]; then
-    echo "[luno-sessao-otimizar] RAM <= 1536 MB: ajustando sysctl."
-    sysctl -w vm.swappiness=150 >/dev/null 2>&1 || true
-    sysctl -w vm.vfs_cache_pressure=50 >/dev/null 2>&1 || true
-    sysctl -w vm.page-cluster=0 >/dev/null 2>&1 || true
-fi
-
-echo "[luno-sessao-otimizar] Concluído."
 exit 0
