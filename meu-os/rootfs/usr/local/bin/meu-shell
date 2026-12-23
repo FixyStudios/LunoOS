@@ -146,8 +146,13 @@ class Shell(Gtk.Window):
         self.connect("delete-event", lambda *_: True)
 
         tela = Gdk.Screen.get_default()
+        self.composited = tela.is_composited()
         tela.connect("size-changed", self.ajustar)
         tela.connect("monitors-changed", self.ajustar)
+        try:
+            tela.connect("composited-changed", self._composicao_mudou)
+        except Exception:
+            pass
 
         raiz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin=48)
         self.add(raiz)
@@ -203,6 +208,10 @@ class Shell(Gtk.Window):
         GLib.timeout_add_seconds(1, self.atualizar_relogio)
         GLib.timeout_add_seconds(2, self.atualizar_indicadores)
 
+    def _composicao_mudou(self, tela):
+        self.composited = tela.is_composited()
+        self.queue_draw()
+
     def ver_fundo(self):
         arq = os.path.expanduser("~/.config/luno/aparencia.json")
         try:
@@ -228,6 +237,14 @@ class Shell(Gtk.Window):
 
     def pintar(self, _, c):
         w, h = self.get_allocated_width(), self.get_allocated_height()
+        if not self.composited:
+            # Sem compositor ativo: fundo sólido escuro para evitar blocos pretos
+            # em janelas ARGB/RGBA (QEMU/VirtIO sem aceleração 3D).
+            cor = Gdk.RGBA()
+            cor.parse("#1e1e24")
+            c.set_source_rgba(cor.red, cor.green, cor.blue, cor.alpha)
+            c.paint()
+            return False
         grad = cairo.LinearGradient(0, 0, w, h)
         for i, hexa in enumerate(self.fundo.get("cores", ["#1b1730", "#1b1730"])):
             cor = Gdk.RGBA()

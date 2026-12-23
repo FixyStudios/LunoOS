@@ -111,6 +111,28 @@ CAMINHOS_BLOQUEADOS = (
     ("doubleclick.net", "/pagead"),
 )
 
+# CDNs e serviços de hospedagem de conteúdo nunca são bloqueados pelo
+# bloqueador nativo (evita quebrar sites que dependem deles).
+DOMINIOS_PERMITIDOS = (
+    "cdnjs.cloudflare.com",
+    "cdn.jsdelivr.net",
+    "raw.githubusercontent.com",
+    "user-images.githubusercontent.com",
+    "i.imgur.com",
+    "i.prnt.sc",
+    "prnt.sc",
+    "gist.githubusercontent.com",
+    "cloudflare.com",
+    "stackpath.bootstrapcdn.com",
+    "code.jquery.com",
+    "ajax.googleapis.com",
+    "fonts.googleapis.com",
+    "fonts.gstatic.com",
+    "unpkg.com",
+    "jsdelivr.net",
+    "gh-cdn.raw.githack.com",
+)
+
 SELETORES_ANUNCIOS = (
     ".ads",
     ".ad",
@@ -501,6 +523,7 @@ SCRIPT_BLOQUEIO_MODELO = r"""
   var CAMINHOS = __CAMINHOS__;
   var SELETORES = __SELETORES__;
   var DESATIVADOS = __DESATIVADOS__;
+  var PERMITIDOS = __PERMITIDOS__;
   var hostAtual = String(location.hostname || "").toLowerCase();
   var hostSemWww = hostAtual.indexOf("www.") === 0 ? hostAtual.slice(4) : hostAtual;
   var ativo = DESATIVADOS.indexOf(hostAtual) < 0 && DESATIVADOS.indexOf(hostSemWww) < 0;
@@ -537,6 +560,12 @@ SCRIPT_BLOQUEIO_MODELO = r"""
     try {
       var u = new URL(String(url), location.href);
       var host = String(u.hostname || "").toLowerCase();
+      for (var p = 0; p < PERMITIDOS.length; p++) {
+        if (host === PERMITIDOS[p] ||
+            host.slice(-(PERMITIDOS[p].length + 1)) === "." + PERMITIDOS[p]) {
+          return false;
+        }
+      }
       var i;
       for (i = 0; i < DOMINIOS.length; i++) {
         var d = DOMINIOS[i];
@@ -643,7 +672,8 @@ def montar_script_bloqueio(sites_desativados=None):
             .replace("__DESATIVADOS__",
                      json.dumps(sorted({normalizar_host(h)
                                         for h in (sites_desativados or [])
-                                        if normalizar_host(h)}))))
+                                        if normalizar_host(h)})))
+            .replace("__PERMITIDOS__", json.dumps(list(DOMINIOS_PERMITIDOS))))
 
 
 def regras_filtro_anuncios():
@@ -897,6 +927,9 @@ class Aba:
                 ("enable-developer-extras", True),
                 ("media-playback-requires-user-gesture", False),
                 ("media-playback-allows-inline", True),
+                ("user-agent",
+                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                 "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"),
             ):
                 try:
                     ajustes.set_property(nome, valor)
@@ -935,6 +968,8 @@ class Aba:
         self.view.connect("load-failed", self._falha_carga)
         self.view.connect("decide-policy", self._decidir_politica)
         self.view.connect("create", self._criar_nova_aba)
+        self.view.connect("close", self._fechar_webview)
+        self.view.connect("web-process-terminated", self._processo_web_encerrado)
         self.view.connect("key-press-event", self.nav.ao_teclar)
 
     def _decidir_politica(self, _view, decisao, tipo):
@@ -1103,6 +1138,20 @@ class Aba:
         uri = req.get_uri() if req is not None else None
         nova = self.nav.nova_aba(uri, ativar=True, carregar=False, related_view=view)
         return nova.view if nova is not None else None
+
+    def _fechar_webview(self, _view):
+        """window.close() não fecha a janela principal do navegador."""
+        return True
+
+    def _processo_web_encerrado(self, _view, _motivo):
+        """Web process terminou inesperadamente: aviso na aba, navegador segue aberto."""
+        try:
+            self.nav.exibir_aviso_aba(
+                "O processo da página foi encerrado inesperadamente. "
+                "Tente recarregar a aba (F5 ou Ctrl+R).", self)
+        except Exception:
+            pass
+        return True
 
     def atualizar_titulo(self):
         texto = self.view.get_title() if not self.fechada else None
@@ -2138,6 +2187,24 @@ class Navegador(Gtk.Window):
             return
         texto = aba.rotulo.get_text() or "Nova aba"
         self.set_title(f"{texto} — {sufixo}")
+
+    def exibir_aviso_aba(self, mensagem, aba):
+        """Mostra um aviso discreto na aba afetada (não fecha o navegador)."""
+        if aba is None or aba.fechada or self._destruindo:
+            return
+        try:
+            dialogo = Gtk.MessageDialog(
+                transient_for=self,
+                flags=Gtk.DialogFlags.DESTROY_WITH_PARENT,
+                type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.OK,
+                message_format="Aviso da página",
+            )
+            dialogo.format_secondary_text(mensagem)
+            dialogo.run()
+            dialogo.destroy()
+        except Exception:
+            pass
 
     def _url_atual(self):
         aba = self.aba_ativa

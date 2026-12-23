@@ -163,6 +163,10 @@ no_chroot systemctl disable apt-daily.timer apt-daily-upgrade.timer
 no_chroot systemctl mask NetworkManager-wait-online.service
 no_chroot systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
 no_chroot systemctl set-default multi-user.target
+# Atualiza bancos de desktop e MIME para que os .desktop dos apps LunoOS
+# apareçam no Menu Iniciar e Controles Rápidos via Gio.AppInfo.
+no_chroot update-desktop-database /usr/share/applications
+no_chroot update-mime-database /usr/share/mime
 no_chroot update-initramfs -u
 
 # Serviço de guarda de memória (earlyoom) em PCs de 1 GB–2 GB.
