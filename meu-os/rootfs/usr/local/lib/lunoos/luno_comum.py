@@ -1,4 +1,4 @@
-import json, os, subprocess, threading
+import json, os, re, subprocess, sys, threading
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -7,157 +7,329 @@ import luno_efeitos
 
 CFG = os.path.expanduser("~/.config/luno")
 
-# ---------- Paleta padrão (Mint-Y Dark / Modern Flat) ----------
-# Fundo base / superfície elevada / superfície elevada 2 / borda sutil.
-# A cor de destaque pode ser sobrescrita em ~/.config/luno/aparencia.json.
+# ---------- Paleta padrão (Mint-Y Dark) ----------
+# Base #1e1e24, painéis/cards #272730, hover/seleção #32323e,
+# destaque esmeralda #35a854 (hover #3db85f) e bordas sutis de 1px.
 PALETA = {
     "base": "#1e1e24",
-    "surface": "#252d3e",
-    "surface2": "#2d2d37",
-    "border": "rgba(255,255,255,0.08)",
+    "surface": "#272730",
+    "surface2": "#32323e",
+    "border": "#3a3a46",
     "text": "#eceff4",
-    "muted": "#a0a0b0",
-    "muted2": "#6f7385",
+    "muted": "#a8a8b8",
+    "muted2": "#747488",
     "destaque": "#35a854",
+    "destaque_hover": "#3db85f",
     "destaque_texto": "#0b1f14",
-    "perigo": "#b85c5c",
-    "perigo_hover": "#d07272",
+    "perigo": "#b84a4a",
+    "perigo_hover": "#d05a5a",
 }
 PALETA_FALLBACK = dict(PALETA)
 
+# Fallback mínimo garantido válido no GTK 3.24 (usado se o tema completo falhar).
+CSS_SEGURO = b"""
+window, dialog { background-color: #1e1e24; color: #eceff4; }
+button { background-color: #272730; color: #eceff4; border: 1px solid #3a3a46; }
+entry { background-color: #272730; color: #eceff4; border: 1px solid #3a3a46; }
+"""
+
+_HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _cor_hex(valor):
+    """Aceita somente cores hex #RRGGBB (evita injetar CSS quebrado no tema)."""
+    if isinstance(valor, str) and _HEX_RE.match(valor.strip()):
+        return valor.strip().lower()
+    return None
+
 
 def _carregar_paleta():
-    """Lê a cor de destaque (e opcionais) de aparencia.json, com fallback.
-
-    Compatível com o luno-settings, que grava a lista "cores" (fundo em
-    degradê) e a cor de destaque "destaque".
-    """
+    """Monta a paleta a partir de aparencia.json, sempre com fallback seguro."""
     paleta = dict(PALETA_FALLBACK)
     dados = ler("aparencia.json")
-    destaque = dados.get("destaque")
-    if isinstance(destaque, str) and destaque.strip().startswith("#"):
-        paleta["destaque"] = destaque.strip()
-    # Fundo: aceita "fundo"/"background" (hex) ou "cores" (lista de degradê).
-    bg = dados.get("fundo") or dados.get("background")
-    if not (isinstance(bg, str) and bg.strip().startswith("#")):
+    destaque = _cor_hex(dados.get("destaque"))
+    if destaque:
+        paleta["destaque"] = destaque
+    destaque_hover = _cor_hex(dados.get("destaque_hover"))
+    if destaque_hover:
+        paleta["destaque_hover"] = destaque_hover
+    bg = _cor_hex(dados.get("fundo")) or _cor_hex(dados.get("background"))
+    if not bg:
         cores = dados.get("cores")
-        if isinstance(cores, list) and cores and isinstance(cores[0], str):
-            bg = cores[0]
-    if isinstance(bg, str) and bg.strip().startswith("#"):
-        paleta["base"] = bg.strip()
+        if isinstance(cores, list) and cores:
+            bg = _cor_hex(cores[0])
+    if bg:
+        paleta["base"] = bg
     return paleta
 
 
-def _css_global(destaque=None):
-    """CSS global GTK 3 com estética Modern Flat inspirada no Mint-Y Dark.
+def _css_global(paleta=None):
+    """CSS global estritamente compatível com GTK 3.24.
 
-    Os placeholders {destaque} e {destaque_texto} são substituídos pela cor
-    de destaque configurável (esmeralda #35a854 por padrão). As demais cores
-    usam a paleta constante acima.
+    Sem variáveis web, sem gap, sem selection-mode, sem transition web e com
+    nós de widgets GTK 3 reais (ex.: GtkSwitch usa 'switch' e 'switch slider').
     """
-    dk = destaque or PALETA_FALLBACK["destaque"]
-    dt = PALETA_FALLBACK["destaque_texto"]
+    p = paleta or PALETA_FALLBACK
     return f"""
-window, dialog {{ background: {PALETA_FALLBACK['base']}; color: {PALETA_FALLBACK['text']};
-  font-family: Inter, Cantarell, "DejaVu Sans", sans-serif; font-size: 13px; }}
-headerbar, notebook header, .lateral, .lateral row {{ background: {PALETA_FALLBACK['surface']};
-  color: {PALETA_FALLBACK['text']}; }}
-notebook, notebook > stack, viewport {{ background-color: {PALETA_FALLBACK['base']}; }}
-card, .card {{ background: {PALETA_FALLBACK['surface2']}; border: 1px solid {PALETA_FALLBACK['border']};
-  border-radius: 12px; }}
+window, dialog {{
+  background-color: {p['base']}; color: {p['text']};
+  font-family: "Inter", "Noto Sans", sans-serif; font-size: 13px;
+}}
+headerbar, notebook header, .lateral {{
+  background-color: {p['surface']}; color: {p['text']};
+}}
+notebook, notebook > stack, viewport {{
+  background-color: {p['base']}; color: {p['text']};
+}}
+.card {{
+  background-color: {p['surface']}; border: 1px solid {p['border']};
+  border-radius: 8px;
+}}
+separator.luno-sep {{
+  background-color: {p['border']}; border: none; min-height: 1px;
+}}
 
-button {{ background: {PALETA_FALLBACK['surface2']}; color: {PALETA_FALLBACK['text']};
-  border: 1px solid {PALETA_FALLBACK['border']}; border-radius: 8px; padding: 8px 16px;
-  min-height: 36px; box-shadow: none; text-shadow: none; font-size: 13px;
-  font-weight: 600; transition: all 140ms ease; }}
-button:hover {{ background: {PALETA_FALLBACK['destaque']}; color: {dt};
-  border-color: {PALETA_FALLBACK['destaque']}; }}
-button:focus {{ border-color: {dk}; outline: none; }}
-button:checked, button.confirmar, button.ativo {{ background: {dk}; color: {dt}; }}
-button.perigo {{ background: {PALETA_FALLBACK['perigo']}; border-color: {PALETA_FALLBACK['perigo']};
-  color: #fff; }}
-button.perigo:hover {{ background: {PALETA_FALLBACK['perigo_hover']}; }}
+button {{
+  background-color: {p['surface']}; color: {p['text']};
+  border: 1px solid {p['border']}; border-radius: 6px;
+  padding: 6px 14px; min-height: 30px;
+  box-shadow: none; text-shadow: none;
+  font-size: 13px; font-weight: normal;
+}}
+button:hover {{
+  background-color: {p['surface2']}; color: {p['text']};
+  border-color: {p['destaque']}; box-shadow: none;
+}}
+button:active {{ background-color: {p['surface2']}; }}
+button:focus {{ border-color: {p['destaque']}; outline: none; }}
+button:checked, button.ativo {{
+  background-color: {p['destaque']}; color: {p['destaque_texto']};
+  border-color: {p['destaque']};
+}}
+button:checked:hover, button.ativo:hover {{
+  background-color: {p['destaque_hover']}; color: {p['destaque_texto']};
+  border-color: {p['destaque_hover']};
+}}
+button.suggested-action, button.confirmar {{
+  background-color: {p['destaque']}; color: {p['destaque_texto']};
+  border-color: {p['destaque']};
+}}
+button.suggested-action:hover, button.confirmar:hover {{
+  background-color: {p['destaque_hover']}; color: {p['destaque_texto']};
+  border-color: {p['destaque_hover']};
+}}
+button:disabled {{
+  background-color: {p['surface']}; color: {p['muted2']};
+  border-color: {p['border']};
+}}
+button.perigo {{ background-color: {p['perigo']}; border-color: {p['perigo']}; color: #ffffff; }}
+button.perigo:hover {{ background-color: {p['perigo_hover']}; border-color: {p['perigo_hover']}; }}
+button.plano {{ background-color: transparent; border-color: transparent; box-shadow: none; }}
+button.plano:hover {{ background-color: {p['surface2']}; border-color: transparent; }}
 
-entry, spinbutton, combobox, spinbutton.titlebutton {{
-  background-color: {PALETA_FALLBACK['surface']}; color: {PALETA_FALLBACK['text']};
-  border: 1px solid {PALETA_FALLBACK['border']}; border-radius: 8px;
-  padding: 8px 12px; caret-color: {dk}; font-size: 13px; }}
-entry:focus, spinbutton:focus {{ border-color: {dk}; }}
-entry placeholder {{ color: {PALETA_FALLBACK['muted2']}; }}
+button.categoria {{
+  background-color: transparent; border-color: transparent;
+  border-radius: 6px; padding: 8px 12px; min-height: 32px;
+  box-shadow: none; color: {p['text']};
+}}
+button.categoria:hover {{ background-color: {p['surface2']}; border-color: transparent; }}
+button.categoria:checked {{
+  background-color: {p['surface2']}; color: {p['text']};
+  border-color: transparent; box-shadow: inset 3px 0 {p['destaque']};
+}}
+button.app-linha {{
+  background-color: transparent; border-color: transparent;
+  border-radius: 6px; padding: 6px 10px; min-height: 36px;
+  box-shadow: none; text-shadow: none;
+}}
+button.app-linha:hover {{ background-color: {p['surface2']}; border-color: transparent; }}
 
-scale {{ min-height: 10px; }}
-scale trough {{ background: {PALETA_FALLBACK['surface2']}; border-radius: 5px;
-  min-height: 10px; border: none; }}
-scale scale {{ background: {dk}; border-radius: 5px; min-height: 10px; }}
-scale slider {{ background: {PALETA_FALLBACK['text']}; border-radius: 7px;
-  min-width: 14px; min-height: 14px; }}
+entry, spinbutton {{
+  background-color: {p['surface']}; color: {p['text']};
+  border: 1px solid {p['border']}; border-radius: 6px;
+  padding: 6px 10px; caret-color: {p['destaque']}; font-size: 13px;
+  box-shadow: none;
+}}
+entry:focus, spinbutton:focus {{ border-color: {p['destaque']}; }}
+entry placeholder {{ color: {p['muted2']}; }}
+combobox button {{ background-color: {p['surface']}; border: 1px solid {p['border']}; }}
 
-progressbar {{ background: {PALETA_FALLBACK['surface']}; border: 1px solid {PALETA_FALLBACK['border']};
-  border-radius: 8px; min-height: 16px; }}
-progressbar trough {{ background: {PALETA_FALLBACK['surface2']}; border-radius: 8px; border: none; }}
-progressbar progress {{ background: {dk}; border-radius: 8px; }}
+scale {{ min-height: 16px; }}
+scale trough {{
+  background-color: {p['surface2']}; border-radius: 4px;
+  min-height: 6px; border: none;
+}}
+scale trough highlight {{ background-color: {p['destaque']}; border-radius: 4px; min-height: 6px; }}
+scale slider {{
+  background-color: {p['text']}; border: 1px solid {p['border']};
+  border-radius: 7px; min-width: 14px; min-height: 14px;
+}}
 
-notebook header tab label {{ color: {PALETA_FALLBACK['text']}; font-weight: 600; font-size: 13px; }}
-notebook tab:checked {{ box-shadow: inset 0 -3px {dk}; border-radius: 0; }}
-notebook tab {{ border-radius: 8px 8px 0 0; margin: 2px 4px 0 4px; }}
+progressbar {{ background-color: transparent; border: none; min-height: 10px; }}
+progressbar trough {{ background-color: {p['surface2']}; border-radius: 5px; border: none; }}
+progressbar progress {{ background-color: {p['destaque']}; border-radius: 5px; }}
 
-switch slider {{ background: {PALETA_FALLBACK['muted2']}; border-radius: 14px;
-  min-width: 44px; min-height: 24px; }}
-switch slider:checked {{ background: {dk}; }}
-switch trough {{ background: {PALETA_FALLBACK['surface2']}; border-radius: 14px;
-  min-height: 24px; }}
+notebook tab {{
+  background-color: transparent; color: {p['muted']};
+  border-radius: 6px 6px 0 0; padding: 6px 12px;
+}}
+notebook tab:checked {{
+  background-color: {p['surface']}; color: {p['text']};
+  box-shadow: inset 0 -2px {p['destaque']};
+}}
+notebook header tab label {{ color: {p['text']}; font-weight: normal; font-size: 13px; }}
 
-scrollbar {{ background: transparent; min-width: 4px; border-radius: 4px; }}
-scrollbar slider {{ background: {PALETA_FALLBACK['muted2']}; border-radius: 4px;
-  min-width: 4px; min-height: 4px; opacity: 0.6; }}
-scrollbar slider:hover {{ background: {dk}; opacity: 1; }}
+/* No GTK 3.24 o nó de fundo do GtkSwitch é 'switch' (não há nó 'trough'). */
+switch {{
+  background-color: {p['surface2']}; border: 1px solid {p['border']};
+  border-radius: 12px; min-width: 40px; min-height: 22px;
+}}
+switch:checked {{ background-color: {p['destaque']}; border-color: {p['destaque']}; }}
+switch slider {{
+  background-color: {p['text']}; border-radius: 9px;
+  min-width: 16px; min-height: 16px; box-shadow: none;
+}}
 
-list, treeview.view {{ background-color: {PALETA_FALLBACK['surface']}; color: {PALETA_FALLBACK['text']};
-  border: 1px solid {PALETA_FALLBACK['border']}; border-radius: 8px;
-  selection-mode: none; }}
-treeview.view:selected, row:selected, .lateral row:selected {{ background: {dk}; color: {dt}; }}
-treeview.view row:hover {{ background: {PALETA_FALLBACK['surface2']}; }}
-treeview.view:selected row:hover {{ background: {dk}; }}
-treeview.view:selected, treeview.view:selected row {{ color: {dt}; }}
+scrollbar {{ background-color: transparent; min-width: 8px; }}
+scrollbar trough {{ background-color: transparent; }}
+scrollbar slider {{
+  background-color: {p['border']}; border-radius: 4px; min-width: 6px; min-height: 6px;
+}}
+scrollbar slider:hover {{ background-color: {p['destaque']}; }}
 
-label {{ color: {PALETA_FALLBACK['text']}; }}
-label.muted, label.subtitulo {{ color: {PALETA_FALLBACK['muted']}; }}
-label.titulo {{ color: {PALETA_FALLBACK['text']}; font-weight: 700; }}
+list, treeview.view {{
+  background-color: {p['surface']}; color: {p['text']};
+  border: 1px solid {p['border']}; border-radius: 6px;
+}}
+row {{ background-color: transparent; color: {p['text']}; }}
+row:hover {{ background-color: {p['surface2']}; }}
+treeview.view:selected, row:selected, .lateral row:selected {{
+  background-color: {p['destaque']}; color: {p['destaque_texto']};
+}}
 
-button, switch, switch slider, notebook tab, row, scrollbar slider {{
-  transition: all 140ms ease; }}
+menu {{
+  background-color: {p['surface']}; border: 1px solid {p['border']};
+  padding: 4px; border-radius: 6px;
+}}
+menu menuitem {{
+  color: {p['text']}; padding: 6px 14px; border-radius: 4px;
+  background-color: transparent;
+}}
+menu menuitem:hover {{ background-color: {p['surface2']}; color: {p['text']}; }}
+menu menuitem:disabled {{ color: {p['muted2']}; }}
+menu separator {{ background-color: {p['border']}; min-height: 1px; }}
+
+tooltip {{
+  background-color: {p['surface']}; color: {p['text']};
+  border: 1px solid {p['border']}; border-radius: 6px;
+}}
+label {{ color: {p['text']}; background-color: transparent; }}
+label.muted, label.subtitulo {{ color: {p['muted']}; }}
+label.titulo {{ color: {p['text']}; font-weight: bold; }}
 """
 
-# CSS fallback estático (para compatibilidade quando algum app usa a constante CSS)
-CSS = _css_global()
+
+# Compatibilidade: constante CSS em bytes, como nas versões anteriores.
+CSS = _css_global().encode("utf-8")
+
+
+def provedor_css(dados, fallback=None):
+    """Cria um Gtk.CssProvider sem NUNCA lançar GLib.Error para o chamador.
+
+    Se o CSS principal tiver qualquer erro de sintaxe/propriedade, registra o
+    motivo no stderr e carrega o CSS de fallback seguro.
+    """
+    fb = CSS_SEGURO if fallback is None else fallback
+    if isinstance(fb, str):
+        fb = fb.encode("utf-8")
+    p = Gtk.CssProvider()
+    try:
+        bruto = dados.encode("utf-8") if isinstance(dados, str) else bytes(dados)
+        p.load_from_data(bruto)
+        return p
+    except Exception as erro:
+        print(f"[luno_comum] CSS principal rejeitado; usando fallback seguro: {erro}",
+              file=sys.stderr, flush=True)
+    p_fb = Gtk.CssProvider()
+    try:
+        p_fb.load_from_data(fb)
+        return p_fb
+    except Exception as erro_fb:
+        print(f"[luno_comum] Fallback CSS falhou (seguindo sem CSS extra): {erro_fb}",
+              file=sys.stderr, flush=True)
+    return Gtk.CssProvider()
+
+
+def aplicar_css(dados, prioridade=Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION, fallback=None):
+    """Carrega CSS com fallback seguro e aplica na tela atual, sem derrubar o app."""
+    p = provedor_css(dados, fallback=fallback)
+    try:
+        tela = Gdk.Screen.get_default()
+        if tela is not None:
+            Gtk.StyleContext.add_provider_for_screen(tela, p, prioridade)
+    except Exception as erro:
+        print(f"[luno_comum] Não foi possível registrar provider de CSS: {erro}",
+              file=sys.stderr, flush=True)
+    return p
+
+
+def _definir_ajuste(ajustes, nome, valor):
+    try:
+        if ajustes is not None:
+            ajustes.set_property(nome, valor)
+    except Exception as erro:
+        print(f"[luno_comum] Ajuste GTK '{nome}' ignorado: {erro}",
+              file=sys.stderr, flush=True)
 
 
 def estilo(nome):
-    GLib.set_prgname(nome)
-    ajustes = Gtk.Settings.get_default()
-    ajustes.set_property("gtk-application-prefer-dark-theme", True)
-    ajustes.set_property("gtk-icon-theme-name", "Papirus-Dark")
-    ajustes.set_property("gtk-font-name", "Inter 11")
-    ajustes.set_property("gtk-enable-animations",
-                        luno_efeitos.duracao() > 0)
-    p = Gtk.CssProvider()
-    p.load_from_data(_css_global(_carregar_paleta()["destaque"]).encode("utf-8"))
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, 600)
+    """Inicializa o visual Mint-Y Dark de forma defensiva (nunca aborta o app)."""
+    try:
+        GLib.set_prgname(nome)
+    except Exception:
+        pass
+    try:
+        ajustes = Gtk.Settings.get_default()
+    except Exception:
+        ajustes = None
+    _definir_ajuste(ajustes, "gtk-application-prefer-dark-theme", True)
+    _definir_ajuste(ajustes, "gtk-icon-theme-name", "Papirus-Dark")
+    _definir_ajuste(ajustes, "gtk-font-name", "Inter 11")
+    try:
+        anim = luno_efeitos.duracao() > 0
+    except Exception:
+        anim = False
+    _definir_ajuste(ajustes, "gtk-enable-animations", anim)
+    aplicar_css(_css_global(_carregar_paleta()), prioridade=600, fallback=CSS_SEGURO)
     seguir_animacoes()
 
 
 _monitor = None
 
+
 def seguir_animacoes():
     """Aplica a preferência agora e sempre que o Luno Settings a mudar."""
     global _monitor
+
     def aplicar(*_):
-        Gtk.Settings.get_default().set_property("gtk-enable-animations",
-                                                luno_efeitos.duracao() > 0)
+        try:
+            anim = luno_efeitos.duracao() > 0
+        except Exception:
+            anim = False
+        _definir_ajuste(Gtk.Settings.get_default(), "gtk-enable-animations", anim)
+
     aplicar()
-    _monitor = Gio.File.new_for_path(luno_efeitos.ARQ).monitor_file(
-        Gio.FileMonitorFlags.WATCH_MOVES, None)
-    _monitor.connect("changed", aplicar)
+    if _monitor is not None:
+        return
+    try:
+        os.makedirs(os.path.dirname(luno_efeitos.ARQ), exist_ok=True)
+        mon = Gio.File.new_for_path(luno_efeitos.ARQ).monitor_file(
+            Gio.FileMonitorFlags.WATCH_MOVES, None)
+        mon.connect("changed", aplicar)
+        _monitor = mon
+    except Exception as erro:
+        print(f"[luno_comum] Monitor de animações indisponível: {erro}",
+              file=sys.stderr, flush=True)
 
 
 def revelador(filho, tipo=Gtk.RevealerTransitionType.CROSSFADE):
@@ -165,7 +337,10 @@ def revelador(filho, tipo=Gtk.RevealerTransitionType.CROSSFADE):
     r = Gtk.Revealer(transition_type=tipo)
     r.add(filho)
     def mostrar(w):
-        w.set_transition_duration(luno_efeitos.duracao())
+        try:
+            w.set_transition_duration(luno_efeitos.duracao())
+        except Exception:
+            w.set_transition_duration(0)
         w.set_reveal_child(True)
         return False
     r.connect("map", lambda w: GLib.idle_add(mostrar, w))
@@ -175,18 +350,26 @@ def revelador(filho, tipo=Gtk.RevealerTransitionType.CROSSFADE):
 
 def ler(nome):
     try:
-        with open(os.path.join(CFG, nome)) as f:
-            return json.load(f)
+        with open(os.path.join(CFG, nome), encoding="utf-8") as f:
+            dados = json.load(f)
+        return dados if isinstance(dados, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
 def gravar(nome, **dados):
-    os.makedirs(CFG, exist_ok=True)
-    novo = {**ler(nome), **dados}
-    with open(os.path.join(CFG, nome + ".tmp"), "w") as f:
-        json.dump(novo, f)
-    os.replace(f.name, os.path.join(CFG, nome))
+    try:
+        os.makedirs(CFG, exist_ok=True)
+        novo = {**ler(nome), **dados}
+        caminho = os.path.join(CFG, nome)
+        tmp = caminho + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(novo, f)
+        os.replace(tmp, caminho)
+        return True
+    except (OSError, TypeError, ValueError) as erro:
+        print(f"[luno_comum] Falha ao gravar {nome}: {erro}", file=sys.stderr, flush=True)
+        return False
 
 
 def rodar(*cmd, t=30):
@@ -201,7 +384,12 @@ def rodar(*cmd, t=30):
 
 def em_fundo(funcao, depois):
     def alvo():
-        GLib.idle_add(depois, funcao())
+        try:
+            resultado = funcao()
+        except Exception as e:
+            resultado = None
+            print(f"[luno_comum] Tarefa em fundo falhou: {e}", file=sys.stderr, flush=True)
+        GLib.idle_add(depois, resultado)
     threading.Thread(target=alvo, daemon=True).start()
 
 
@@ -234,7 +422,7 @@ def botao(caixa, texto, acao):
 
 def separador(pai):
     s = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
-    s.get_style_context().add_class("card")
+    s.get_style_context().add_class("luno-sep")
     pai.pack_start(s, False, False, 6)
     return s
 
