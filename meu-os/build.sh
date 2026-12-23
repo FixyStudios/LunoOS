@@ -90,6 +90,11 @@ no_chroot apt-get install -y --no-install-recommends "${PACOTES[@]}"
 
 msg "4/6 Aplicando a personalização"
 cp -r --preserve=mode "$DIR/rootfs/." "$ROOT/"
+# Garante quebras de linha LF em todos os scripts copiados (evita problemas
+# com shebang/interpreter em ambientes que checkout com CRLF).
+find "$ROOT/usr/local/bin" "$ROOT/usr/local/sbin" "$ROOT/etc/skel/.config/openbox" \
+    -type f \( -name '*.sh' -o -name '*.py' -o -name 'autostart' -o -name 'rc.xml' \) \
+    -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 mkdir -p "$ROOT/etc/xdg"
 cp "$DIR/rootfs/etc/skel/.config/mimeapps.list" "$ROOT/etc/xdg/mimeapps.list"
 # earlyoom (guarda memória em PCs de 1 GB–2 GB)

@@ -87,7 +87,10 @@ class Media(Gtk.Window):
         super().__init__(title="Luno Media", default_width=980, default_height=680)
         estilo("luno-media")
         provider = Gtk.CssProvider()
-        provider.load_from_data(CSS_MEDIA)
+        try:
+            provider.load_from_data(CSS_MEDIA)
+        except GLib.Error:
+            provider.load_from_data(b"window { background: #1e1e24; } button { border-radius: 8px; }")
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
 

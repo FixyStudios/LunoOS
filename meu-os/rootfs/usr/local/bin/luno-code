@@ -338,7 +338,10 @@ class LunoCode(Gtk.Window):
         super().__init__(title="Luno Code", default_width=1220, default_height=760)
         estilo("luno-code")
         provider = Gtk.CssProvider()
-        provider.load_from_data(CSS_CODE)
+        try:
+            provider.load_from_data(CSS_CODE)
+        except GLib.Error:
+            provider.load_from_data(b"window { background: #1e1e24; } button { border-radius: 8px; }")
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), provider,
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)

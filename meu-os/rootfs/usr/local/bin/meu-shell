@@ -29,7 +29,6 @@ window { background-color: #1e1e24; color: #eceff4; font-family: Inter, Cantarel
 #dock button {
     background: #2d2d37; color: #eceff4; border: 1px solid rgba(255,255,255,0.08);
     border-radius: 16px; padding: 10px 14px; box-shadow: none; text-shadow: none;
-    transition: all 160ms ease;
 }
 #dock button:hover { background: #35a854; color: #0b1f14; border-color: #35a854; }
 #dock button:focus { border-color: #35a854; }
@@ -361,7 +360,10 @@ def main():
     GLib.set_prgname("meu-shell")
     estilo("meu-shell")
     estilo_provider = Gtk.CssProvider()
-    estilo_provider.load_from_data(CSS)
+    try:
+        estilo_provider.load_from_data(CSS)
+    except GLib.Error:
+        estilo_provider.load_from_data(b"#dock { background-color: rgba(37,45,62,0.72); border-radius: 26px; } #dock button { border-radius: 16px; }")
     Gtk.StyleContext.add_provider_for_screen(
         Gdk.Screen.get_default(), estilo_provider,
         Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)

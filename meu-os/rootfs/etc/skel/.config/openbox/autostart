@@ -1,20 +1,25 @@
+#!/bin/sh
+# Sessão Openbox LunoOS.
+# REGRA DE OURO: nada aqui trava a subida da sessão. Todo comando roda em
+# segundo plano (&) e stdout/stderr vão para /tmp/luno-session.log.
+exec >>/tmp/luno-session.log 2>&1
+
 # Se houver monitor externo, desliga a tela interna do notebook.
-# Mude para 0 se quiser usar as duas telas.
 SOMENTE_EXTERNA=1
 
 if [ "$SOMENTE_EXTERNA" = 1 ]; then
     externa=$(xrandr --query | awk '$2=="connected" && $1 !~ /^(eDP|LVDS)/ {print $1; exit}')
     if [ -n "$externa" ]; then
-        xrandr --output "$externa" --auto --primary
+        xrandr --output "$externa" --auto --primary &
         for interna in $(xrandr --query | awk '$2=="connected" && $1 ~ /^(eDP|LVDS)/ {print $1}'); do
-            xrandr --output "$interna" --off
+            xrandr --output "$interna" --off &
         done
     fi
 fi
 
-xsetroot -solid '#1b1730' -cursor_name left_ptr
-xset s off -dpms
-mkdir -p "$HOME/Documentos" "$HOME/Downloads" "$HOME/Imagens"
+xsetroot -solid '#1e1e24' -cursor_name left_ptr &
+xset s off -dpms &
+mkdir -p "$HOME/Documentos" "$HOME/Downloads" "$HOME/Imagens" &
 
 # Ambiente da sessão para programas externos (D-Bus, permissões e PATH).
 export DISPLAY="${DISPLAY:-}"
@@ -31,35 +36,35 @@ fi
 
 # Agente Polkit leve para diálogos de permissão (instalar apps, montar, etc.)
 if command -v lxpolkit >/dev/null 2>&1; then
-    lxpolkit >/dev/null 2>&1 &
+    lxpolkit &
 elif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then
-    polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
+    polkit-gnome-authentication-agent-1 &
 fi
 
 # Otimiza a sessão conforme a RAM (modo lite em <= 2048 MB) antes do compositor.
 if [ -x /usr/local/sbin/luno-otimizar-sessao ]; then
-    /usr/local/sbin/luno-otimizar-sessao >/dev/null 2>&1 &
+    /usr/local/sbin/luno-otimizar-sessao &
 fi
 # Guarda memória extra em RAM muito baixa (<= 1536 MB).
 if [ -x /usr/local/sbin/luno-lowram-guard ]; then
-    /usr/local/sbin/luno-lowram-guard >/dev/null 2>&1 &
+    /usr/local/sbin/luno-lowram-guard &
 fi
 
 # Compositor (só sobe se as animações estiverem ligadas)
 python3 /usr/local/lib/lunoos/luno_efeitos.py &
 
-# Ponteiro: localizador, cantos ativos, menu e controles
+# Ponteiro: localizador, cantos ativos, menu e controles (reinicia se travar).
 (
     while true; do
-        /usr/local/bin/luno-ponteiro >> "$HOME/.luno-ponteiro.log" 2>&1
+        /usr/local/bin/luno-ponteiro
         sleep 1
     done
 ) &
 
-# O shell reinicia sozinho se fechar ou travar
+# O shell reinicia sozinho se fechar ou travar.
 (
     while true; do
-        /usr/local/bin/meu-shell >> "$HOME/.meu-shell.log" 2>&1
+        /usr/local/bin/meu-shell
         sleep 1
     done
 ) &

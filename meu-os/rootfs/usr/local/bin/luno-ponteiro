@@ -60,7 +60,7 @@ CSS = b"""
 .luno button { background: #2d2d37; color: #eceff4; border: 1px solid rgba(255,255,255,0.08);
         border-radius: 8px; padding: 10px 16px; min-height: 40px;
         box-shadow: none; text-shadow: none; font-size: 13px; font-weight: 600;
-        transition: all 140ms ease; }
+    }
 .luno button:hover { background: #35a854; color: #0b1f14; border-color: #35a854; }
 .luno button:focus { border-color: #35a854; }
 .luno button:checked, .luno button.confirmar { background: #35a854; color: #0b1f14; border-color: #35a854; }
@@ -630,7 +630,10 @@ def main():
     GLib.set_prgname("luno-ponteiro")
     estilo("luno-ponteiro")
     estilo_provider = Gtk.CssProvider()
-    estilo_provider.load_from_data(CSS)
+    try:
+        estilo_provider.load_from_data(CSS)
+    except GLib.Error:
+        estilo_provider.load_from_data(b".luno { background-color: #2d2d37; color: #eceff4; border-radius: 14px; }")
     Gtk.StyleContext.add_provider_for_screen(
         Gdk.Screen.get_default(), estilo_provider,
         Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)

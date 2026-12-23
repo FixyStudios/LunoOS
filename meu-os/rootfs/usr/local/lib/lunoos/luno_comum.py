@@ -69,7 +69,7 @@ card, .card {{ background: {PALETA_FALLBACK['surface2']}; border: 1px solid {PAL
 button {{ background: {PALETA_FALLBACK['surface2']}; color: {PALETA_FALLBACK['text']};
   border: 1px solid {PALETA_FALLBACK['border']}; border-radius: 8px; padding: 8px 16px;
   min-height: 36px; box-shadow: none; text-shadow: none; font-size: 13px;
-  font-weight: 600; transition: all 140ms ease; }}
+  font-weight: 600; }}
 button:hover {{ background: {PALETA_FALLBACK['destaque']}; color: {dt};
   border-color: {PALETA_FALLBACK['destaque']}; }}
 button:focus {{ border-color: {dk}; outline: none; }}
@@ -113,8 +113,7 @@ scrollbar slider {{ background: {PALETA_FALLBACK['muted2']}; border-radius: 4px;
 scrollbar slider:hover {{ background: {dk}; opacity: 1; }}
 
 list, treeview.view {{ background-color: {PALETA_FALLBACK['surface']}; color: {PALETA_FALLBACK['text']};
-  border: 1px solid {PALETA_FALLBACK['border']}; border-radius: 8px;
-  selection-mode: none; }}
+  border: 1px solid {PALETA_FALLBACK['border']}; border-radius: 8px; }}
 treeview.view:selected, row:selected, .lateral row:selected {{ background: {dk}; color: {dt}; }}
 treeview.view row:hover {{ background: {PALETA_FALLBACK['surface2']}; }}
 treeview.view:selected row:hover {{ background: {dk}; }}
@@ -123,9 +122,6 @@ treeview.view:selected, treeview.view:selected row {{ color: {dt}; }}
 label {{ color: {PALETA_FALLBACK['text']}; }}
 label.muted, label.subtitulo {{ color: {PALETA_FALLBACK['muted']}; }}
 label.titulo {{ color: {PALETA_FALLBACK['text']}; font-weight: 700; }}
-
-button, switch, switch slider, notebook tab, row, scrollbar slider {{
-  transition: all 140ms ease; }}
 """
 
 # CSS fallback estático (para compatibilidade quando algum app usa a constante CSS)
@@ -141,7 +137,15 @@ def estilo(nome):
     ajustes.set_property("gtk-enable-animations",
                         luno_efeitos.duracao() > 0)
     p = Gtk.CssProvider()
-    p.load_from_data(_css_global(_carregar_paleta()["destaque"]).encode("utf-8"))
+    css_dados = _css_global(_carregar_paleta()["destaque"]).encode("utf-8")
+    try:
+        p.load_from_data(css_dados)
+    except GLib.Error:
+        # Fallback seguro: CSS mínimo válido no GTK 3.24+ (sem transições).
+        p.load_from_data(b"""
+window, dialog { background: #1e1e24; color: #eceff4; font-size: 13px; }
+button { background: #2d2d37; color: #eceff4; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; min-height: 36px; }
+""")
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, 600)
     seguir_animacoes()
 

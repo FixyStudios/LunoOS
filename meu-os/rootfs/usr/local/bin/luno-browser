@@ -142,8 +142,7 @@ CSS_BROWSER = b"""
        border-radius: 8px 8px 0 0; margin: 5px 2px 0 2px; padding: 0 2px; }
 .aba.ativa { background-color: #1b1730; border-color: #4a4079;
              box-shadow: inset 0 2px #f2b134; }
-.aba button { background: transparent; border: none; box-shadow: none; text-shadow: none;
-              transition: none; }
+.aba button { background: transparent; border: none; box-shadow: none; text-shadow: none; }
 .aba button.titulo-aba { min-height: 28px; padding: 4px 8px; font-size: 12px;
                          font-weight: 600; color: #b9b2d6; }
 .aba.ativa button.titulo-aba { color: #edeaf6; }
@@ -228,7 +227,10 @@ popover separator { background-color: #4a4079; min-height: 1px; }
 def preparar_estilo():
     estilo("luno-browser")
     provedor = Gtk.CssProvider()
-    provedor.load_from_data(CSS_BROWSER)
+    try:
+        provedor.load_from_data(CSS_BROWSER)
+    except GLib.Error:
+        provedor.load_from_data(b".barra-abas { background-color: #2a2447; } .aba { border-radius: 8px; }")
     Gtk.StyleContext.add_provider_for_screen(
         Gdk.Screen.get_default(), provedor,
         Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
