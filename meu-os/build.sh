@@ -92,11 +92,36 @@ msg "4/6 Aplicando a personalização"
 cp -r --preserve=mode "$DIR/rootfs/." "$ROOT/"
 mkdir -p "$ROOT/etc/xdg"
 cp "$DIR/rootfs/etc/skel/.config/mimeapps.list" "$ROOT/etc/xdg/mimeapps.list"
-# earlyoom (guarda memória em PCs de 1 GB–2 GB)
-mkdir -p "$ROOT/etc"
-cp --remove-destination "$DIR/rootfs/etc/earlyoom.conf" "$ROOT/etc/earlyoom.conf"
-chmod 644 "$ROOT/etc/earlyoom.conf"
-chmod 755 "$ROOT/usr/local/bin/meu-shell" "$ROOT/usr/local/bin/luno-ponteiro" "$ROOT"/usr/local/bin/luno-{files,terminal,settings,tasks,edit,media,code,browser,exe} "$ROOT/etc/skel/.config/openbox/autostart" "$ROOT/usr/local/sbin/luno-otimizar-memoria" "$ROOT/usr/local/sbin/luno-otimizar-sessao" "$ROOT/usr/local/sbin/luno-lowram-guard"
+# earlyoom lê /etc/default/earlyoom via EnvironmentFile na unit oficial do Debian.
+# (rootfs/etc/default/earlyoom já foi copiado pelo cp -r acima; nada de /etc/earlyoom.conf.)
+# Normaliza quebras de linha LF, valida shebang e aplica chmod 755 em TODOS os
+# binários de usr/local/bin e usr/local/sbin (não depende de lista manual).
+for subpasta in "$ROOT/usr/local/bin" "$ROOT/usr/local/sbin"; do
+    while IFS= read -r script; do
+        sed -i 's/\r$//' "$script"
+        head -n 1 "$script" | grep -q '^#!' || erro "script sem shebang: $script"
+    done < <(find "$subpasta" -maxdepth 1 -type f)
+done
+find "$ROOT/usr/local/bin" "$ROOT/usr/local/sbin" -maxdepth 1 -type f -exec chmod 755 {} +
+
+# Remove restos CRLF de configs/scripts Python/temas e lixo de __pycache__ do repo.
+while IFS= read -r alvo; do
+    sed -i 's/\r$//' "$alvo"
+done < <(find "$ROOT/usr/local/lib/lunoos" "$ROOT/usr/share/themes/LunoOS-Dark" \
+    "$ROOT/etc/skel/.config/openbox" "$ROOT/etc/skel/.config/picom" \
+    "$ROOT/etc/skel/.config/gtk-3.0" -type f 2>/dev/null)
+for cfg_txt in "$ROOT/etc/skel/.xinitrc" "$ROOT/etc/skel/.bash_profile" \
+    "$ROOT/etc/default/earlyoom" "$ROOT/etc/default/zramswap" \
+    "$ROOT/etc/sysctl.d/99-luno-performance.conf"; do
+    if [ -f "$cfg_txt" ]; then
+        sed -i 's/\r$//' "$cfg_txt"
+    fi
+done
+find "$ROOT/usr/local" -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
+chmod 644 "$ROOT"/usr/local/lib/lunoos/*.py
+chmod 644 "$ROOT/etc/default/earlyoom" "$ROOT/etc/default/zramswap" \
+    "$ROOT/etc/sysctl.d/99-luno-performance.conf"
+chmod 755 "$ROOT/etc/skel/.config/openbox/autostart" "$ROOT/etc/skel/.xinitrc"
 chmod 440 "$ROOT/etc/sudoers.d/meu-os"
 sed -i "s/@USUARIO@/$USUARIO/g" \
     "$ROOT/etc/systemd/system/getty@tty1.service.d/autologin.conf" \
